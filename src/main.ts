@@ -7,35 +7,11 @@ import { DEFAULT_SETTINGS, resolveSketchFolder, type InkSettings, type FolderMod
 import { createSketchActions } from './sketch-actions';
 import { flattenTiming, insertSketchCopy, replaceSketchPath } from './flatten';
 import { openExtendedEditor, drawingFormat, drawingSvg, drawingStatus, flattenComposite } from './extended-editor';
-import { toInkml, fromInkml } from '@inkcommons/core';
+import { toInkml, fromInkml, mmToDrawingUnits } from '@inkcommons/core';
+import { surface, render } from './surface';
+import { prepareNewDrawing } from './new-drawing';
 import { requireSafeSvg } from './safe-svg';
 
-const svgNs = 'http://www.w3.org/2000/svg';
-function surface(drawing: Drawing): SVGSVGElement {
-  const svg = document.createElementNS(svgNs, 'svg');
-  svg.setAttribute('viewBox', `0 0 ${drawing.width} ${drawing.height}`);
-  svg.setAttribute('preserveAspectRatio', 'none');
-  svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'Handwritten sketch');
-  return svg;
-}
-function render(svg: SVGSVGElement, drawing: Drawing): void {
-  svg.replaceChildren();
-  for (const stroke of drawing.shapes) {
-    if (!stroke.points.length) continue;
-    const el = document.createElementNS(svgNs, stroke.points.length === 1 ? 'circle' : 'polyline');
-    if (stroke.points.length === 1) {
-      el.setAttribute('cx', String(stroke.points[0]![0])); el.setAttribute('cy', String(stroke.points[0]![1]));
-      el.setAttribute('r', String((stroke.width ?? 2.5) / 2)); el.setAttribute('fill', stroke.stroke ?? '#000000');
-    } else {
-      el.setAttribute('points', stroke.points.map(p => p.join(',')).join(' ')); el.setAttribute('fill', 'none');
-      el.setAttribute('stroke', stroke.stroke ?? '#000000'); el.setAttribute('stroke-width', String(stroke.width ?? 2.5));
-      el.setAttribute('stroke-linecap', 'round'); el.setAttribute('stroke-linejoin', 'round');
-    }
-    if (stroke.opacity !== undefined) el.setAttribute('opacity', String(stroke.opacity));
-    svg.appendChild(el);
-  }
-}
 
 class SketchModal extends Modal {
   private drawing: Drawing;
@@ -69,8 +45,13 @@ class SketchModal extends Modal {
     const cancel = bar.createEl('button', { text: 'Cancel' }); cancel.onclick = () => this.close();
     this.svg = surface(this.drawing); this.svg.addClass('inkcommons-surface'); this.contentEl.appendChild(this.svg); render(this.svg, this.drawing);
     const point = (e: PointerEvent): [number, number] => {
+      const transform = this.svg.getScreenCTM();
+      if (transform) {
+        const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(transform.inverse());
+        return [p.x, p.y];
+      }
       const rect = this.svg.getBoundingClientRect();
-      return [Math.max(0, Math.min(this.drawing.width, (e.clientX - rect.left) * this.drawing.width / rect.width)), Math.max(0, Math.min(this.drawing.height, (e.clientY - rect.top) * this.drawing.height / rect.height))];
+      return [(this.drawing.originX ?? 0) + (e.clientX - rect.left) * this.drawing.width / rect.width, (this.drawing.originY ?? 0) + (e.clientY - rect.top) * this.drawing.height / rect.height];
     };
     const add = (e: PointerEvent): void => {
       if (!this.active) return;
@@ -123,19 +104,23 @@ class FlattenChoiceModal extends Modal {
 
 export default class InkCommonsPlugin extends Plugin {
   settings: InkSettings = { ...DEFAULT_SETTINGS };
+  private newEditor: AbortController | null = null;
+  onunload(): void { this.newEditor?.abort(); }
   async onload(): Promise<void> {
     this.settings = { ...DEFAULT_SETTINGS, ...await this.loadData() };
     if (!['obsidian', 'fixed', 'relative'].includes(this.settings.folderMode)) this.settings.folderMode = 'obsidian';
     if (!['ask', 'copy', 'overwrite'].includes(this.settings.flattenMode)) this.settings.flattenMode = 'ask';
+    if (typeof this.settings.gridVisible !== 'boolean') this.settings.gridVisible = true;
+    if (!Number.isFinite(this.settings.gridStepMm) || this.settings.gridStepMm < 1 || this.settings.gridStepMm > 100) this.settings.gridStepMm = 5;
     this.addSettingTab(new InkSettingsTab(this.app, this));
     this.addCommand({ id: 'new-sketch', name: 'Create handwritten sketch', editorCallback: (editor, view) => {
-      if (view instanceof MarkdownView) this.createSketch(editor, view);
+      if (view instanceof MarkdownView) void this.createSketch(editor, view);
       else new Notice('Open a note in the main editor first.');
     } });
     this.addRibbonIcon('pencil', 'Create handwritten sketch', () => {
       const view = this.app.workspace.getActiveViewOfType(MarkdownView);
       if (!view?.file || view.getMode() !== 'source') { new Notice('Open a note in editing mode first.'); return; }
-      this.createSketch(view.editor, view);
+      void this.createSketch(view.editor, view);
     });
     this.registerMarkdownCodeBlockProcessor('inkcommons', async (source, el, ctx) => {
       const path = source.trim();
@@ -184,7 +169,7 @@ export default class InkCommonsPlugin extends Plugin {
           } else if (!drawing.shapes.length) {
             box.createEl('p', { text: 'This InkML sketch is empty. Edit it, remove its block from this note, or remove both the block and the file.', cls: 'inkcommons-warning' });
           } else {
-            const svg = surface(drawing); render(svg, drawing); box.appendChild(svg);
+            const svg = surface(drawing); render(svg, drawing); const canvas = box.createDiv('inkcommons-picture'); canvas.appendChild(svg);
             const replayHost = box.createDiv('inkcommons-replay');
             replay = new ReplayControls(replayHost, drawing, current => render(svg, current), setIcon);
           }
@@ -198,13 +183,13 @@ export default class InkCommonsPlugin extends Plugin {
             if (controller.signal.aborted) return;
             if (current !== xml) throw new Error('The drawing changed. Reopen the note before editing.');
             const source = file.extension === 'inkml' ? toInkml(parseOwned(current)) : current;
-            const result = await openExtendedEditor(source, controller.signal);
+            const result = await openExtendedEditor(source, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) });
             if (controller.signal.aborted) return;
             if (result.status === 'cancelled' || result.status === 'unchanged') return;
             if (result.status === 'emptied') { new Notice('The drawing was emptied. The original was kept; remove it from the note if desired.', 10000); return; }
             const format = drawingFormat(result.text);
             if (format === 'inkml' && file.extension === 'inkml') {
-              const updated = serialize(fromInkml(result.text));
+              const updated = serialize(fromInkml(result.text, { preserveCoordinates: true, minWidth: 1200, minHeight: 800 }));
               await this.app.vault.process(file, existing => { if (controller.signal.aborted || existing !== current) throw new Error('The sketch changed or the editor closed.'); return updated; });
               xml = updated; await show(parseOwned(updated)); new Notice('Sketch saved.'); return;
             }
@@ -291,18 +276,29 @@ export default class InkCommonsPlugin extends Plugin {
       } catch (error) { box.setText(`InkCommons: ${error instanceof Error ? error.message : String(error)}`); }
     });
   }
-  private createSketch(editor: Editor, view: MarkdownView): void {
+  private async createSketch(editor: Editor, view: MarkdownView): Promise<void> {
     const note = view.file;
     if (!note) { new Notice('Open a note first.'); return; }
+    if (this.newEditor) return;
+    const controller = new AbortController(); this.newEditor = controller;
     const drawing = emptyDrawing(1200, 800); drawing.showGrid = false;
-    new SketchModal(this.app, drawing, async data => {
-      if (view.file !== note || view.editor !== editor) throw new Error('The active note changed. Return to the original note before saving.');
-      const name = `InkCommons ${new Date().toISOString().replace(/[:.]/g, '-')}.inkml`;
+    const noteIsCurrent = (): boolean => view.file === note && view.editor === editor && this.app.workspace.getActiveViewOfType(MarkdownView) === view;
+    try {
+      const source = toInkml(drawing);
+      const result = await openExtendedEditor(source, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) });
+      if (controller.signal.aborted) return;
+      const prepared = prepareNewDrawing(result);
+      if (!prepared) return;
+      const { extension, content } = prepared;
+      if (!noteIsCurrent()) throw new Error('The active note changed. Return to the original note before saving.');
+      const name = `InkCommons ${new Date().toISOString().replace(/[:.]/g, '-')}.${extension}`;
       const path = await this.sketchPath(name, note.path);
-      const file = await this.app.vault.create(path, serialize(data));
-      if (view.file !== note || view.editor !== editor) { new Notice(`Sketch saved at ${file.path}, but the note changed before it could be linked.`, 10000); return; }
+      if (controller.signal.aborted || !noteIsCurrent()) throw new Error('The active note changed.');
+      const file = await this.app.vault.create(path, content);
+      if (controller.signal.aborted || !noteIsCurrent()) { new Notice(`Sketch saved at ${file.path}, but the note changed before it could be linked.`, 10000); return; }
       editor.replaceSelection(`\n\`\`\`inkcommons\n${file.path}\n\`\`\`\n`);
-    }).open();
+    } catch (error) { if (!controller.signal.aborted) new Notice(`InkCommons: ${error instanceof Error ? error.message : String(error)}`, 12000); }
+    finally { this.newEditor = null; }
   }
   private async editSketch(file: TFile, original: string, onSaved: (xml: string, drawing: Drawing) => void): Promise<void> {
     try {
@@ -335,9 +331,10 @@ export default class InkCommonsPlugin extends Plugin {
       }
       if (!(existing instanceof TFolder)) throw new Error(`Not a folder: ${parent}`);
     }
-    const stem = name.slice(0, -6);
+    const dot = name.lastIndexOf('.');
+    const stem = name.slice(0, dot), extension = name.slice(dot);
     for (let i = 0; i < 10000; i++) {
-      const candidate = `${folder ? `${folder}/` : ''}${stem}${i ? ` ${i}` : ''}.inkml`;
+      const candidate = `${folder ? `${folder}/` : ''}${stem}${i ? ` ${i}` : ''}${extension}`;
       if (!this.app.vault.getAbstractFileByPath(candidate)) return candidate;
     }
     throw new Error('Could not find an available sketch filename.');
@@ -348,6 +345,16 @@ class InkSettingsTab extends PluginSettingTab {
   constructor(app: App, private plugin: InkCommonsPlugin) { super(app, plugin); }
   display(): void {
     const { containerEl } = this; containerEl.empty();
+    new Setting(containerEl).setName('Show drawing grid').setDesc('Display the grid when opening the drawing editor.').addToggle(toggle => toggle
+      .setValue(this.plugin.settings.gridVisible)
+      .onChange(async value => { this.plugin.settings.gridVisible = value; await this.plugin.saveData(this.plugin.settings); }));
+    new Setting(containerEl).setName('Grid spacing (mm)').setDesc('Default 5 mm, using 96 CSS pixels per inch. Physical screen size varies.').addText(text => {
+      text.inputEl.type = 'number'; text.inputEl.min = '1'; text.inputEl.max = '100'; text.inputEl.step = '0.5';
+      text.setValue(String(this.plugin.settings.gridStepMm)).onChange(async value => {
+        const n = Number(value); if (!Number.isFinite(n) || n < 1 || n > 100) return;
+        this.plugin.settings.gridStepMm = n; await this.plugin.saveData(this.plugin.settings);
+      });
+    });
     new Setting(containerEl).setName('Flatten timing').setDesc('Choose whether to ask, save an untimed copy, or replace the original sketch.').addDropdown(dropdown => dropdown
       .addOption('ask', 'Ask each time').addOption('copy', 'Create a copy').addOption('overwrite', 'Replace original')
       .setValue(this.plugin.settings.flattenMode)

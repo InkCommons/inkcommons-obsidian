@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.0] - 2026-12-15
+
+### Added
+
+- Expand the advanced drawing canvas in every direction while preserving coordinates.
+- Configure a nominal grid spacing, 5 mm by default.
+- Select a highlighter color and opacity from the drawing toolbar.
+
+### Fixed
+
+- Match preview and editor proportions and show pressure-sensitive ink consistently.
+
 ## [0.3.1] - 2026-12-15
 
 ### Changed

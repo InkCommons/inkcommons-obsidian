@@ -7,11 +7,13 @@ import { replaceSketchPath } from '../src/flatten';
 describe('composite drawings', () => {
   it('round-trips an editable SVG with ink and objects', () => {
     const drawing = emptyDrawing();
+    drawing.originX = -200; drawing.originY = -100;
     drawing.shapes.push({ id: 'a', kind: 'free', points: [[10, 20], [30, 40]], time: [0, 100], timeSession: 1, timeOffset: 80 });
     drawing.shapes.push({ id: 'b', kind: 'rect', x: 10, y: 20, w: 60, h: 80 });
     const svg = toSvg(drawing);
     expect(drawingFormat(svg)).toBe('svg');
     expect(svg).toContain('pwo-ink');
+    expect(svg).toContain('viewBox="-200 -100 640 400"');
     expect(fromSvg(svg).shapes.map(shape => shape.kind)).toEqual(['free', 'rect']);
     expect(toSvg(fromSvg(svg))).toBe(svg);
   });

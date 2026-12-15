@@ -46,12 +46,14 @@ export function visibleDrawing(drawing: Drawing, timeline: ReplayTimeline, posit
     let count = 0;
     while (count < times.length && times[count]! <= position) count++;
     const points: Pt[] = s.points.slice(0, count);
+    const pressure = s.pressure?.length === s.points.length ? s.pressure.slice(0, count) : undefined;
     if (count < times.length && count > 0) {
       const a = s.points[count - 1]!, b = s.points[count]!;
       const fraction = (position - times[count - 1]!) / (times[count]! - times[count - 1]!);
       points.push([a[0] + (b[0] - a[0]) * fraction, a[1] + (b[1] - a[1]) * fraction]);
+      if (pressure && s.pressure) pressure.push(s.pressure[count - 1]! + (s.pressure[count]! - s.pressure[count - 1]!) * fraction);
     }
-    if (points.length) shapes.push({ ...s, points });
+    if (points.length) shapes.push({ ...s, points, ...(pressure ? { pressure } : {}) });
   });
   return { ...drawing, shapes };
 }

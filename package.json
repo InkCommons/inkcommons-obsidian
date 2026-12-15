@@ -1,6 +1,6 @@
 {
   "name": "inkcommons-obsidian",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "Handwriting sketches for Obsidian",
@@ -18,6 +18,6 @@
     "vitest": "5.1.0"
   },
   "dependencies": {
-    "@inkcommons/core": "github:InkCommons/inkcommons-core#d347f63"
+    "@inkcommons/core": "github:InkCommons/inkcommons-core#555ac2b"
   }
 }

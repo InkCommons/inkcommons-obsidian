@@ -31,4 +31,9 @@ describe('handwriting replay', () => {
     const t = makeTimeline(d);
     expect(visibleDrawing(d, t, 0).shapes[0]?.points).toEqual([[4, 5]]);
   });
+  it('interpolates pressure with a partial stroke', () => {
+    const d = emptyDrawing(); d.shapes.push({ ...stroke('a', [0, 100], 1, 0), pressure: [0.2, 0.8] });
+    const visible = visibleDrawing(d, makeTimeline(d), 50).shapes[0]!;
+    expect(visible.pressure).toEqual([0.2, 0.5]);
+  });
 });
