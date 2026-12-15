@@ -1,6 +1,9 @@
-import { App, Editor, MarkdownView, Modal, Notice, Plugin, TFile } from 'obsidian';
+import { App, Editor, MarkdownRenderChild, MarkdownView, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder } from 'obsidian';
 import { emptyDrawing, newId, type Drawing, type FreeShape } from '@inkcommons/core';
 import { parseOwned, serialize } from './sketch';
+import { ReplayControls } from './replay-controls';
+import { removeSketchBlock } from './empty-sketch';
+import { DEFAULT_SETTINGS, resolveSketchFolder, type InkSettings, type FolderMode } from './storage';
 
 const svgNs = 'http://www.w3.org/2000/svg';
 function surface(drawing: Drawing): SVGSVGElement {
@@ -98,7 +101,11 @@ class SketchModal extends Modal {
 }
 
 export default class InkCommonsPlugin extends Plugin {
+  settings: InkSettings = { ...DEFAULT_SETTINGS };
   async onload(): Promise<void> {
+    this.settings = { ...DEFAULT_SETTINGS, ...await this.loadData() };
+    if (!['obsidian', 'fixed', 'relative'].includes(this.settings.folderMode)) this.settings.folderMode = 'obsidian';
+    this.addSettingTab(new InkSettingsTab(this.app, this));
     this.addCommand({ id: 'new-sketch', name: 'Create handwritten sketch', editorCallback: (editor, view) => {
       if (view instanceof MarkdownView) this.createSketch(editor, view);
       else new Notice('Open a note in the main editor first.');
@@ -109,10 +116,45 @@ export default class InkCommonsPlugin extends Plugin {
       const file = this.app.vault.getAbstractFileByPath(path);
       if (!(file instanceof TFile) || file.extension !== 'inkml') { box.setText('InkCommons sketch not found.'); return; }
       try {
-        let xml = await this.app.vault.read(file); const drawing = parseOwned(xml);
-        const svg = surface(drawing); render(svg, drawing); box.appendChild(svg);
-        const button = box.createEl('button', { text: 'Edit sketch' });
-        button.onclick = () => { void this.editSketch(file, xml, (updated, sketch) => { xml = updated; render(svg, sketch); }); };
+        let xml = await this.app.vault.read(file);
+        let replay: ReplayControls | null = null;
+        ctx.addChild(new class extends MarkdownRenderChild {
+          onunload(): void { replay?.destroy(); replay = null; }
+        }(box));
+        const show = (drawing: Drawing): void => {
+          replay?.destroy(); replay = null; box.empty();
+          if (!drawing.shapes.length) {
+            box.createEl('p', { text: 'This InkML sketch is empty. Edit it, remove its block from this note, or remove both the block and the file.', cls: 'inkcommons-warning' });
+            const unlink = box.createEl('button', { text: 'Remove from note' });
+            unlink.onclick = () => { void removeEmpty(false); };
+            const remove = box.createEl('button', { text: 'Remove from note and delete file' });
+            remove.onclick = () => { void removeEmpty(true); };
+          } else {
+            const svg = surface(drawing); render(svg, drawing); box.appendChild(svg);
+            const replayHost = box.createDiv('inkcommons-replay');
+            replay = new ReplayControls(replayHost, drawing, current => render(svg, current));
+          }
+          const button = box.createEl('button', { text: 'Edit sketch' });
+          button.onclick = () => { void this.editSketch(file, xml, (updated, sketch) => { xml = updated; show(sketch); }); };
+        };
+        const removeEmpty = async (deleteFile: boolean): Promise<void> => {
+          if (deleteFile && !window.confirm('Remove this block and delete the InkML file? Other notes may also refer to the file.')) return;
+          try {
+            const current = await this.app.vault.read(file);
+            if (current !== xml || parseOwned(current).shapes.length) throw new Error('The sketch changed. Reopen the note before removing it.');
+            const section = ctx.getSectionInfo(el);
+            const note = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
+            if (!section || !(note instanceof TFile)) throw new Error('Cannot locate this block in the note. Reopen it and try again.');
+            await this.app.vault.process(note, text => removeSketchBlock(text, section.lineStart, section.lineEnd, path));
+            if (deleteFile) {
+              if (await this.app.vault.read(file) !== current) throw new Error('The block was removed, but the file changed and was not deleted.');
+              try { await this.app.fileManager.trashFile(file); }
+              catch { throw new Error('The block was removed, but the file could not be deleted.'); }
+            }
+            new Notice(deleteFile ? 'Sketch block removed and file deleted.' : 'Sketch block removed; the file was kept.');
+          } catch (error) { new Notice(`InkCommons: ${error instanceof Error ? error.message : String(error)}`, 10000); }
+        };
+        show(parseOwned(xml));
       } catch (error) { box.setText(`InkCommons: ${error instanceof Error ? error.message : String(error)}`); }
     });
   }
@@ -121,10 +163,9 @@ export default class InkCommonsPlugin extends Plugin {
     if (!note) { new Notice('Open a note first.'); return; }
     const drawing = emptyDrawing(1200, 800); drawing.showGrid = false;
     new SketchModal(this.app, drawing, async data => {
-      if (!data.shapes.length) throw new Error('Draw at least one stroke before saving.');
       if (view.file !== note || view.editor !== editor) throw new Error('The active note changed. Return to the original note before saving.');
       const name = `InkCommons ${new Date().toISOString().replace(/[:.]/g, '-')}.inkml`;
-      const path = await this.app.fileManager.getAvailablePathForAttachment(name, note.path);
+      const path = await this.sketchPath(name, note.path);
       const file = await this.app.vault.create(path, serialize(data));
       if (view.file !== note || view.editor !== editor) { new Notice(`Sketch saved at ${file.path}, but the note changed before it could be linked.`, 10000); return; }
       editor.replaceSelection(`\n\`\`\`inkcommons\n${file.path}\n\`\`\`\n`);
@@ -136,7 +177,6 @@ export default class InkCommonsPlugin extends Plugin {
       if (current !== original) throw new Error('The sketch changed. Reopen the note before editing.');
       const drawing = parseOwned(current);
       new SketchModal(this.app, drawing, async data => {
-        if (!data.shapes.length) throw new Error('A sketch must contain at least one stroke.');
         const updated = serialize(data);
         await this.app.vault.process(file, existing => {
           if (existing !== current) throw new Error('The sketch changed elsewhere. Reopen it before saving.');
@@ -146,5 +186,47 @@ export default class InkCommonsPlugin extends Plugin {
         new Notice('Sketch saved.');
       }).open();
     } catch (error) { new Notice(`InkCommons: ${error instanceof Error ? error.message : String(error)}`, 10000); }
+  }
+  private async sketchPath(name: string, notePath: string): Promise<string> {
+    if (this.settings.folderMode === 'obsidian') return this.app.fileManager.getAvailablePathForAttachment(name, notePath);
+    const mode = this.settings.folderMode;
+    const folder = resolveSketchFolder(mode, mode === 'fixed' ? this.settings.fixedFolder : this.settings.relativeFolder, notePath);
+    let parent = '';
+    for (const component of folder.split('/').filter(Boolean)) {
+      parent = parent ? `${parent}/${component}` : component;
+      let existing = this.app.vault.getAbstractFileByPath(parent);
+      if (!existing) {
+        try { await this.app.vault.createFolder(parent); }
+        catch (error) { if (!this.app.vault.getAbstractFileByPath(parent)) throw error; }
+        existing = this.app.vault.getAbstractFileByPath(parent);
+      }
+      if (!(existing instanceof TFolder)) throw new Error(`Not a folder: ${parent}`);
+    }
+    const stem = name.slice(0, -6);
+    for (let i = 0; i < 10000; i++) {
+      const candidate = `${folder ? `${folder}/` : ''}${stem}${i ? ` ${i}` : ''}.inkml`;
+      if (!this.app.vault.getAbstractFileByPath(candidate)) return candidate;
+    }
+    throw new Error('Could not find an available sketch filename.');
+  }
+}
+
+class InkSettingsTab extends PluginSettingTab {
+  constructor(app: App, private plugin: InkCommonsPlugin) { super(app, plugin); }
+  display(): void {
+    const { containerEl } = this; containerEl.empty();
+    new Setting(containerEl).setName('Sketch storage').setDesc('Choose where new InkML files are saved. Existing sketches stay where they are.').addDropdown(dropdown => dropdown
+      .addOption('obsidian', 'Obsidian attachment location')
+      .addOption('fixed', 'Specific vault folder')
+      .addOption('relative', 'Folder relative to the note')
+      .setValue(this.plugin.settings.folderMode)
+      .onChange(async value => { this.plugin.settings.folderMode = value as FolderMode; await this.plugin.saveData(this.plugin.settings); this.display(); }));
+    if (this.plugin.settings.folderMode !== 'obsidian') {
+      const fixed = this.plugin.settings.folderMode === 'fixed';
+      new Setting(containerEl).setName(fixed ? 'Vault folder' : 'Relative folder')
+        .setDesc(fixed ? 'Path from the vault root. Leave empty for the vault root.' : 'Subfolder of the note’s folder. Leave empty to store beside the note.')
+        .addText(text => text.setPlaceholder('InkCommons').setValue(fixed ? this.plugin.settings.fixedFolder : this.plugin.settings.relativeFolder)
+          .onChange(async value => { if (fixed) this.plugin.settings.fixedFolder = value; else this.plugin.settings.relativeFolder = value; await this.plugin.saveData(this.plugin.settings); }));
+    }
   }
 }

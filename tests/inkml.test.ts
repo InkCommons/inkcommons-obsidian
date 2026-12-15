@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyDrawing, fromInkml, toInkml } from '@inkcommons/core';
 
-describe('PWO InkML codec', () => {
+describe('InkML codec', () => {
   it('round-trips full channels and session timing', () => {
     const drawing = emptyDrawing();
     drawing.shapes.push({ id: 's1', kind: 'free', points: [[10, 20], [30, 40]], stroke: '#123456', width: 3, pressure: [0.2, 0.9], time: [0, 35], tilt: [[5, 6], [7, 8]], timeSession: 1, timeOffset: 120 });

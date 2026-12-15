@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0] - 2026-12-15
+
+### Added
+
+- Play, pause, reset and seek through a sketch using recorded timing when available.
+- Save empty sketches and offer to remove their note block, with an optional file deletion.
+- Choose the Obsidian attachment location, a vault folder, or a folder relative to each note.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added

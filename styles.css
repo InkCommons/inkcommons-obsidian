@@ -3,3 +3,9 @@
 .inkcommons-surface { display: block; width: 100%; max-height: 65vh; aspect-ratio: 3 / 2; background: white; border: 1px solid var(--background-modifier-border); touch-action: none; cursor: crosshair; }
 .inkcommons-preview svg { display: block; max-width: 100%; max-height: 600px; background: white; }
 .inkcommons-preview button { margin-top: 0.5em; }
+.inkcommons-replay { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; margin-top: 0.5em; }
+.inkcommons-replay button { margin-top: 0; }
+.inkcommons-replay input[type='range'] { flex: 1 1 12em; min-width: 6em; }
+.inkcommons-replay-time, .inkcommons-replay-timing { font-size: var(--font-ui-small); color: var(--text-muted); }
+.inkcommons-warning { color: var(--text-warning); }
+.inkcommons-preview > button + button { margin-left: 0.5em; }
