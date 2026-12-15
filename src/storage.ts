@@ -1,6 +1,7 @@
 export type FolderMode = 'obsidian' | 'fixed' | 'relative';
-export interface InkSettings { folderMode: FolderMode; fixedFolder: string; relativeFolder: string }
-export const DEFAULT_SETTINGS: InkSettings = { folderMode: 'obsidian', fixedFolder: 'InkCommons', relativeFolder: 'InkCommons' };
+export type FlattenMode = 'ask' | 'copy' | 'overwrite';
+export interface InkSettings { folderMode: FolderMode; fixedFolder: string; relativeFolder: string; flattenMode: FlattenMode }
+export const DEFAULT_SETTINGS: InkSettings = { folderMode: 'obsidian', fixedFolder: 'InkCommons', relativeFolder: 'InkCommons', flattenMode: 'ask' };
 export function resolveSketchFolder(mode: 'fixed' | 'relative', folder: string, notePath: string): string {
   const value = folder.trim();
   if (value.startsWith('/') || value.includes('\\') || value.split('/').some(part => part === '.' || part === '..' || (!part && !!value))) throw new Error('Use a vault folder path without leading slashes, empty segments, backslashes, or dot segments.');

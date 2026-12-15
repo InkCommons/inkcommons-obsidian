@@ -1,10 +1,14 @@
-import { App, Editor, MarkdownRenderChild, MarkdownView, Menu, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder } from 'obsidian';
+import { App, Editor, MarkdownRenderChild, MarkdownView, Menu, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder, setIcon } from 'obsidian';
 import { emptyDrawing, newId, type Drawing, type FreeShape } from '@inkcommons/core';
 import { parseOwned, serialize } from './sketch';
 import { ReplayControls } from './replay-controls';
 import { removeSketchBlock } from './empty-sketch';
-import { DEFAULT_SETTINGS, resolveSketchFolder, type InkSettings, type FolderMode } from './storage';
+import { DEFAULT_SETTINGS, resolveSketchFolder, type InkSettings, type FolderMode, type FlattenMode } from './storage';
 import { createSketchActions } from './sketch-actions';
+import { flattenTiming, insertSketchCopy, replaceSketchPath } from './flatten';
+import { openExtendedEditor, drawingFormat, drawingSvg, drawingStatus, flattenComposite } from './extended-editor';
+import { toInkml, fromInkml } from '@inkcommons/core';
+import { requireSafeSvg } from './safe-svg';
 
 const svgNs = 'http://www.w3.org/2000/svg';
 function surface(drawing: Drawing): SVGSVGElement {
@@ -101,11 +105,28 @@ class SketchModal extends Modal {
   onClose(): void { this.contentEl.empty(); }
 }
 
+class FlattenChoiceModal extends Modal {
+  private result: 'copy' | 'overwrite' | null = null;
+  constructor(app: App, private complete: (result: 'copy' | 'overwrite' | null) => void) { super(app); }
+  onOpen(): void {
+    this.titleEl.setText('Flatten recorded timing');
+    this.contentEl.createEl('p', { text: 'Remove recorded timing from a copy or replace the original sketch?' });
+    const buttons = this.contentEl.createDiv('inkcommons-sketch-actions');
+    const copy = buttons.createEl('button', { text: 'Create a copy' });
+    copy.onclick = () => { this.result = 'copy'; this.close(); };
+    const overwrite = buttons.createEl('button', { text: 'Replace original' });
+    overwrite.onclick = () => { this.result = 'overwrite'; this.close(); };
+    const cancel = buttons.createEl('button', { text: 'Cancel' }); cancel.onclick = () => this.close();
+  }
+  onClose(): void { this.contentEl.empty(); this.complete(this.result); }
+}
+
 export default class InkCommonsPlugin extends Plugin {
   settings: InkSettings = { ...DEFAULT_SETTINGS };
   async onload(): Promise<void> {
     this.settings = { ...DEFAULT_SETTINGS, ...await this.loadData() };
     if (!['obsidian', 'fixed', 'relative'].includes(this.settings.folderMode)) this.settings.folderMode = 'obsidian';
+    if (!['ask', 'copy', 'overwrite'].includes(this.settings.flattenMode)) this.settings.flattenMode = 'ask';
     this.addSettingTab(new InkSettingsTab(this.app, this));
     this.addCommand({ id: 'new-sketch', name: 'Create handwritten sketch', editorCallback: (editor, view) => {
       if (view instanceof MarkdownView) this.createSketch(editor, view);
@@ -115,35 +136,131 @@ export default class InkCommonsPlugin extends Plugin {
       const path = source.trim();
       const box = el.createDiv('inkcommons-preview');
       const file = this.app.vault.getAbstractFileByPath(path);
-      if (!(file instanceof TFile) || file.extension !== 'inkml') { box.setText('InkCommons sketch not found.'); return; }
+      if (!(file instanceof TFile) || !['inkml', 'svg'].includes(file.extension)) { box.setText('InkCommons sketch not found.'); return; }
       try {
         let xml = await this.app.vault.read(file);
         let replay: ReplayControls | null = null;
-        const edit = (): void => { void this.editSketch(file, xml, (updated, sketch) => { xml = updated; show(sketch); }); };
+        let previewUrl: string | null = null;
+        let editorAbort: AbortController | null = null;
+        const edit = (): void => { if (file.extension === 'svg') { advanced(); return; } void this.editSketch(file, xml, (updated, sketch) => { xml = updated; void show(sketch); }); };
+        const advanced = (): void => { void editAdvanced(); };
         const unlink = (): void => { void removeSketch(false); };
         const remove = (): void => { void removeSketch(true); };
+        const flatten = (): void => { void createUntimedCopy(); };
         const contextMenu = (event: MouseEvent): void => {
           event.preventDefault(); event.stopPropagation();
           const menu = new Menu();
           menu.addItem(item => item.setTitle('Edit sketch').setIcon('pencil').onClick(edit));
+          menu.addItem(item => item.setTitle('Advanced editor').setIcon('shapes').onClick(advanced));
+          menu.addItem(item => item.setTitle('Flatten timing').setIcon('copy').onClick(flatten));
           menu.addItem(item => item.setTitle('Remove from note').setIcon('unlink').onClick(unlink));
           menu.addItem(item => item.setTitle('Remove from note and delete file').setIcon('trash').onClick(remove));
           menu.showAtMouseEvent(event);
         };
         box.addEventListener('contextmenu', contextMenu);
         ctx.addChild(new class extends MarkdownRenderChild {
-          onunload(): void { replay?.destroy(); replay = null; box.removeEventListener('contextmenu', contextMenu); }
+          onunload(): void { editorAbort?.abort(); replay?.destroy(); replay = null; if (previewUrl) URL.revokeObjectURL(previewUrl); box.removeEventListener('contextmenu', contextMenu); }
         }(box));
-        const show = (drawing: Drawing): void => {
+        const show = async (drawing: Drawing | null): Promise<void> => {
           replay?.destroy(); replay = null; box.empty();
-          if (!drawing.shapes.length) {
+          if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
+          if (drawing === null) {
+            if (xml.length > 4_000_000 || /<!DOCTYPE/i.test(xml)) throw new Error('Unsupported or oversized drawing.');
+            if (await drawingStatus(xml) !== 'drawing') throw new Error('This SVG was changed outside InkCommons and cannot safely be edited.');
+            const picture = await drawingSvg(xml);
+            if (!picture) throw new Error('Cannot display this drawing.');
+            requireSafeSvg(picture);
+            previewUrl = URL.createObjectURL(new Blob([picture], { type: 'image/svg+xml' }));
+            box.createEl('img', { attr: { src: previewUrl, alt: 'Drawing' } });
+            box.createEl('p', { text: 'Replay is not yet available for composite drawings.', cls: 'inkcommons-warning' });
+          } else if (!drawing.shapes.length) {
             box.createEl('p', { text: 'This InkML sketch is empty. Edit it, remove its block from this note, or remove both the block and the file.', cls: 'inkcommons-warning' });
           } else {
             const svg = surface(drawing); render(svg, drawing); box.appendChild(svg);
             const replayHost = box.createDiv('inkcommons-replay');
-            replay = new ReplayControls(replayHost, drawing, current => render(svg, current));
+            replay = new ReplayControls(replayHost, drawing, current => render(svg, current), setIcon);
           }
-          box.appendChild(createSketchActions(edit, unlink, remove));
+          box.appendChild(createSketchActions(edit, unlink, remove, flatten, advanced, setIcon));
+        };
+        const editAdvanced = async (): Promise<void> => {
+          if (editorAbort) return;
+          const controller = new AbortController(); editorAbort = controller;
+          try {
+            const current = await this.app.vault.read(file);
+            if (controller.signal.aborted) return;
+            if (current !== xml) throw new Error('The drawing changed. Reopen the note before editing.');
+            const source = file.extension === 'inkml' ? toInkml(parseOwned(current)) : current;
+            const result = await openExtendedEditor(source, controller.signal);
+            if (controller.signal.aborted) return;
+            if (result.status === 'cancelled' || result.status === 'unchanged') return;
+            if (result.status === 'emptied') { new Notice('The drawing was emptied. The original was kept; remove it from the note if desired.', 10000); return; }
+            const format = drawingFormat(result.text);
+            if (format === 'inkml' && file.extension === 'inkml') {
+              const updated = serialize(fromInkml(result.text));
+              await this.app.vault.process(file, existing => { if (controller.signal.aborted || existing !== current) throw new Error('The sketch changed or the editor closed.'); return updated; });
+              xml = updated; await show(parseOwned(updated)); new Notice('Sketch saved.'); return;
+            }
+            if (format !== 'svg') throw new Error('Unsupported drawing format.');
+            if (file.extension === 'svg') {
+              await this.app.vault.process(file, existing => { if (controller.signal.aborted || existing !== current) throw new Error('The drawing changed or the editor closed.'); return result.text; });
+              xml = result.text; await show(null); new Notice('Drawing saved.'); return;
+            }
+            const section = ctx.getSectionInfo(el), note = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
+            if (!section || !(note instanceof TFile)) throw new Error('Cannot locate this block in the note. Reopen it before converting.');
+            const parent = file.parent?.path === '/' ? '' : file.parent?.path ?? '';
+            let target = '';
+            for (let i = 0; i < 10000; i++) {
+              const candidate = `${parent ? `${parent}/` : ''}${file.basename}${i ? ` ${i}` : ''}.svg`;
+              if (!this.app.vault.getAbstractFileByPath(candidate)) { target = candidate; break; }
+            }
+            if (!target) throw new Error('Could not find an available SVG filename.');
+            if (await this.app.vault.read(file) !== current || controller.signal.aborted) throw new Error('The sketch changed or the editor closed.');
+            await this.app.vault.create(target, result.text);
+            try { await this.app.vault.process(note, text => { if (controller.signal.aborted) throw new Error('Editor closed'); return replaceSketchPath(text, section.lineStart, section.lineEnd, path, target); }); }
+            catch { new Notice(`InkCommons: the SVG was saved at ${target}, but the note was not updated.`, 12000); return; }
+            new Notice('Drawing saved as SVG; the original InkML was kept.', 10000);
+          } catch (error) { if (!controller.signal.aborted) new Notice(`InkCommons: ${error instanceof Error ? error.message : String(error)}`, 12000); }
+          finally { editorAbort = null; }
+        };
+        const createUntimedCopy = async (): Promise<void> => {
+          const mode = this.settings.flattenMode === 'ask'
+            ? await new Promise<'copy' | 'overwrite' | null>(resolve => new FlattenChoiceModal(this.app, resolve).open())
+            : this.settings.flattenMode;
+          if (!mode) return;
+          try {
+            const current = await this.app.vault.read(file);
+            if (current !== xml) throw new Error('The sketch changed. Reopen the note before copying it.');
+            const drawing = file.extension === 'inkml' ? parseOwned(current) : null;
+            const untimed = drawing ? serialize(flattenTiming(drawing)) : await flattenComposite(current);
+            if (!untimed) throw new Error('This drawing cannot safely be flattened.');
+            if (mode === 'overwrite') {
+              const updated = untimed;
+              await this.app.vault.process(file, existing => {
+                if (existing !== current) throw new Error('The sketch changed elsewhere. Reopen it before saving.');
+                return updated;
+              });
+              xml = updated; await show(drawing ? parseOwned(updated) : null);
+              new Notice('Recorded timing removed from the original sketch.');
+              return;
+            }
+            const section = ctx.getSectionInfo(el);
+            const note = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
+            if (!section || !(note instanceof TFile)) throw new Error('Cannot locate this block in the note. Reopen it and try again.');
+            const parent = file.parent?.path === '/' ? '' : file.parent?.path ?? '';
+            let copyPath = '';
+            for (let i = 0; i < 10000; i++) {
+              const candidate = `${parent ? `${parent}/` : ''}${file.basename} untimed${i ? ` ${i}` : ''}.${file.extension}`;
+              if (!this.app.vault.getAbstractFileByPath(candidate)) { copyPath = candidate; break; }
+            }
+            if (!copyPath) throw new Error('Could not find an available filename for the copy.');
+            await this.app.vault.create(copyPath, untimed);
+            try {
+              await this.app.vault.process(note, text => insertSketchCopy(text, section.lineStart, section.lineEnd, path, copyPath));
+            } catch {
+              throw new Error(`The copy was saved at ${copyPath}, but the note changed and was not updated.`);
+            }
+            new Notice('Untimed copy created; the original was kept.');
+          } catch (error) { new Notice(`InkCommons: ${error instanceof Error ? error.message : String(error)}`, 10000); }
         };
         const removeSketch = async (deleteFile: boolean): Promise<void> => {
           if (deleteFile && !window.confirm('Remove this block and delete the InkML file? Other notes may also refer to the file.')) return;
@@ -162,7 +279,7 @@ export default class InkCommonsPlugin extends Plugin {
             new Notice(deleteFile ? 'Sketch block removed and file deleted.' : 'Sketch block removed; the file was kept.');
           } catch (error) { new Notice(`InkCommons: ${error instanceof Error ? error.message : String(error)}`, 10000); }
         };
-        show(parseOwned(xml));
+        await show(file.extension === 'inkml' ? parseOwned(xml) : null);
       } catch (error) { box.setText(`InkCommons: ${error instanceof Error ? error.message : String(error)}`); }
     });
   }
@@ -223,6 +340,10 @@ class InkSettingsTab extends PluginSettingTab {
   constructor(app: App, private plugin: InkCommonsPlugin) { super(app, plugin); }
   display(): void {
     const { containerEl } = this; containerEl.empty();
+    new Setting(containerEl).setName('Flatten timing').setDesc('Choose whether to ask, save an untimed copy, or replace the original sketch.').addDropdown(dropdown => dropdown
+      .addOption('ask', 'Ask each time').addOption('copy', 'Create a copy').addOption('overwrite', 'Replace original')
+      .setValue(this.plugin.settings.flattenMode)
+      .onChange(async value => { this.plugin.settings.flattenMode = value as FlattenMode; await this.plugin.saveData(this.plugin.settings); }));
     new Setting(containerEl).setName('Sketch storage').setDesc('Choose where new InkML files are saved. Existing sketches stay where they are.').addDropdown(dropdown => dropdown
       .addOption('obsidian', 'Obsidian attachment location')
       .addOption('fixed', 'Specific vault folder')

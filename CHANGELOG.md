@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0] - 2026-12-15
+
+### Added
+
+- Advanced drawing editor with custom colors, highlighting, shapes and text using the shared core.
+- Explicit timing flattening with ask, copy or replace settings.
+- Icons for replay and drawing actions.
+
+### Changed
+
+- Composite drawings save as editable SVG with embedded ink; the original InkML is kept when converting.
+
 ## [0.2.2] - 2026-12-15
 
 ### Fixed

@@ -12,11 +12,17 @@ export class ReplayControls {
   private readonly slider: HTMLInputElement;
   private readonly label: HTMLElement;
   private readonly timing: HTMLElement;
-  constructor(private host: HTMLElement, drawing: Drawing, private render: (drawing: Drawing) => void) {
+  private readonly playIcon: HTMLElement;
+  private readonly playText: HTMLElement;
+  constructor(private host: HTMLElement, drawing: Drawing, private render: (drawing: Drawing) => void, private icon: (el: HTMLElement, name: string) => void = () => {}) {
     this.drawing = drawing; this.timeline = makeTimeline(drawing); this.position = this.timeline.duration;
     host.classList.add('inkcommons-replay');
-    this.play = document.createElement('button'); this.play.textContent = 'Play';
-    this.reset = document.createElement('button'); this.reset.textContent = 'Reset';
+    this.play = document.createElement('button');
+    this.playIcon = document.createElement('span'); this.playText = document.createElement('span'); this.playText.textContent = 'Play';
+    this.play.append(this.playIcon, this.playText); this.icon(this.playIcon, 'play');
+    this.reset = document.createElement('button');
+    const resetIcon = document.createElement('span'), resetText = document.createElement('span');
+    this.icon(resetIcon, 'rotate-ccw'); resetText.textContent = 'Reset'; this.reset.append(resetIcon, resetText);
     this.slider = document.createElement('input'); this.slider.type = 'range'; this.slider.min = '0'; this.slider.step = '1'; this.slider.setAttribute('aria-label', 'Replay position');
     this.label = document.createElement('span'); this.label.className = 'inkcommons-replay-time';
     this.timing = document.createElement('span'); this.timing.className = 'inkcommons-replay-timing';
@@ -29,7 +35,7 @@ export class ReplayControls {
   private readonly toggle = (): void => {
     if (this.frame !== null) { this.pause(); return; }
     if (this.position >= this.timeline.duration) this.position = 0;
-    this.lastTick = null; this.play.textContent = 'Pause';
+    this.lastTick = null; this.playText.textContent = 'Pause'; this.icon(this.playIcon, 'pause');
     this.frame = requestAnimationFrame(this.tick);
     this.refresh();
   };
@@ -41,7 +47,7 @@ export class ReplayControls {
   };
   private pause(): void {
     if (this.frame !== null) cancelAnimationFrame(this.frame);
-    this.frame = null; this.lastTick = null; this.play.textContent = 'Play';
+    this.frame = null; this.lastTick = null; this.playText.textContent = 'Play'; this.icon(this.playIcon, 'play');
   }
   private readonly rewind = (): void => { this.pause(); this.position = 0; this.refresh(); };
   private readonly seek = (): void => { this.pause(); this.position = Number(this.slider.value); this.refresh(); };

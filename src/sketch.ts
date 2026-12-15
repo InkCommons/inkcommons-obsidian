@@ -6,6 +6,7 @@ export function serialize(drawing: Drawing): string {
   return canonical.replace('\n', `\n${signature}\n`);
 }
 export function parseOwned(xml: string): Drawing {
+  if (xml.length > 4_000_000 || /<!DOCTYPE/i.test(xml)) throw new Error('Unsupported or oversized InkML file.');
   if (!xml.includes(signature)) throw new Error('Only InkCommons-created sketches can be edited. Other InkML files may contain data this editor cannot preserve.');
   const drawing = fromInkml(xml);
   if (serialize(drawing) !== xml) throw new Error('This sketch contains unsupported changes. It cannot safely be edited here.');

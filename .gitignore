@@ -18,3 +18,5 @@
 !/docs/**
 !/LICENSE
 !/.npmrc
+!/THIRD-PARTY-LICENSES/
+!/THIRD-PARTY-LICENSES/**
