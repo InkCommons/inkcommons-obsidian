@@ -2,9 +2,14 @@
 
 Create handwritten sketches in an Obsidian note with a pen, mouse, or touch. This is an experimental preview for testing in a sample vault.
 
-## Install the preview
+## Install the preview with BRAT
 
-Download `main.js`, `manifest.json`, and `styles.css` from the [latest preview release](https://github.com/InkCommons/inkcommons-obsidian/releases) into your vault's `.obsidian/plugins/inkcommons/` directory. In Obsidian, enable community plugins and enable **InkCommons**. Restart Obsidian if the plugin does not appear.
+1. In Obsidian, enable community plugins, install **BRAT** (version 1.1.0 or later), and enable it.
+2. Open the command palette and run **BRAT: Add a beta plugin for testing**.
+3. Enter `InkCommons/inkcommons-obsidian` and choose **Latest version** to track future previews.
+4. Enable **InkCommons** in **Settings → Community plugins**. Use BRAT to check for beta updates.
+
+To install manually, download `main.js`, `manifest.json`, and `styles.css` from the [preview releases](https://github.com/InkCommons/inkcommons-obsidian/releases) into your vault's `.obsidian/plugins/inkcommons/` directory, then enable InkCommons. Restart Obsidian if the plugin does not appear.
 
 ## Create and edit
 

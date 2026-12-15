@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.1] - 2026-12-15
+
+### Changed
+
+- Document BRAT installation and correct the plugin description.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added
