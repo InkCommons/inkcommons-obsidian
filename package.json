@@ -1,0 +1,23 @@
+{
+  "name": "inkcommons-obsidian",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Handwriting sketches for Obsidian",
+  "scripts": {
+    "build": "tsc --noEmit && node esbuild.config.mjs",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "esbuild": "0.28.2",
+    "jsdom": "^26.1.0",
+    "obsidian": "1.16.0",
+    "typescript": "6.0.3",
+    "vite": "^7.3.1",
+    "vitest": "5.1.0"
+  },
+  "dependencies": {
+    "@inkcommons/core": "github:InkCommons/inkcommons-core#e4e8f31"
+  }
+}

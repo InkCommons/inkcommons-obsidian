@@ -1,0 +1,10 @@
+{
+  "id": "inkcommons",
+  "name": "InkCommons",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Create and edit handwriting sketches as SVG attachments.",
+  "author": "Sébastien Celles",
+  "authorUrl": "https://github.com/s-celles",
+  "isDesktopOnly": false
+}
