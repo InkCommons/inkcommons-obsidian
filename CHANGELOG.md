@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1] - 2026-12-15
+
+### Changed
+
+- Use compact icon controls and a menu for drawing actions.
+- Add a ribbon icon to create a sketch in the active note.
+
 ## [0.3.0] - 2026-12-15
 
 ### Added

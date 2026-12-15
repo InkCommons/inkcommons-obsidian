@@ -132,6 +132,11 @@ export default class InkCommonsPlugin extends Plugin {
       if (view instanceof MarkdownView) this.createSketch(editor, view);
       else new Notice('Open a note in the main editor first.');
     } });
+    this.addRibbonIcon('pencil', 'Create handwritten sketch', () => {
+      const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+      if (!view?.file || view.getMode() !== 'source') { new Notice('Open a note in editing mode first.'); return; }
+      this.createSketch(view.editor, view);
+    });
     this.registerMarkdownCodeBlockProcessor('inkcommons', async (source, el, ctx) => {
       const path = source.trim();
       const box = el.createDiv('inkcommons-preview');
@@ -147,16 +152,19 @@ export default class InkCommonsPlugin extends Plugin {
         const unlink = (): void => { void removeSketch(false); };
         const remove = (): void => { void removeSketch(true); };
         const flatten = (): void => { void createUntimedCopy(); };
-        const contextMenu = (event: MouseEvent): void => {
-          event.preventDefault(); event.stopPropagation();
+        const makeMenu = (): Menu => {
           const menu = new Menu();
-          menu.addItem(item => item.setTitle('Edit sketch').setIcon('pencil').onClick(edit));
-          menu.addItem(item => item.setTitle('Advanced editor').setIcon('shapes').onClick(advanced));
+          menu.addItem(item => item.setTitle('Edit drawing').setIcon('pencil').onClick(advanced));
+          if (file.extension === 'inkml') menu.addItem(item => item.setTitle('Simple ink editor').setIcon('pen-line').onClick(edit));
           menu.addItem(item => item.setTitle('Flatten timing').setIcon('copy').onClick(flatten));
           menu.addItem(item => item.setTitle('Remove from note').setIcon('unlink').onClick(unlink));
           menu.addItem(item => item.setTitle('Remove from note and delete file').setIcon('trash').onClick(remove));
-          menu.showAtMouseEvent(event);
+          return menu;
         };
+        const contextMenu = (event: MouseEvent): void => {
+          event.preventDefault(); event.stopPropagation(); makeMenu().showAtMouseEvent(event);
+        };
+        const more = (button: HTMLButtonElement): void => { const rect = button.getBoundingClientRect(); makeMenu().showAtPosition({ x: rect.left, y: rect.bottom }, button.ownerDocument); };
         box.addEventListener('contextmenu', contextMenu);
         ctx.addChild(new class extends MarkdownRenderChild {
           onunload(): void { editorAbort?.abort(); replay?.destroy(); replay = null; if (previewUrl) URL.revokeObjectURL(previewUrl); box.removeEventListener('contextmenu', contextMenu); }
@@ -180,7 +188,7 @@ export default class InkCommonsPlugin extends Plugin {
             const replayHost = box.createDiv('inkcommons-replay');
             replay = new ReplayControls(replayHost, drawing, current => render(svg, current), setIcon);
           }
-          box.appendChild(createSketchActions(edit, unlink, remove, flatten, advanced, setIcon));
+          box.appendChild(createSketchActions(advanced, more, setIcon));
         };
         const editAdvanced = async (): Promise<void> => {
           if (editorAbort) return;

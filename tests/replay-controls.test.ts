@@ -14,9 +14,9 @@ describe('replay controls', () => {
     const host = document.createElement('div'); const render = vi.fn();
     const controls = new ReplayControls(host, drawing, render);
     const [play, reset] = host.querySelectorAll('button'); const slider = host.querySelector('input')!;
-    expect(slider.value).toBe('1000'); play!.click(); expect(play!.textContent).toBe('Pause');
+    expect(slider.value).toBe('1000'); play!.click(); expect(play!.getAttribute('aria-label')).toBe('Pause');
     step(100); step(600); expect(slider.value).toBe('500');
-    play!.click(); expect(frames.size).toBe(0); expect(play!.textContent).toBe('Play');
+    play!.click(); expect(frames.size).toBe(0); expect(play!.getAttribute('aria-label')).toBe('Play');
     slider.value = '250'; slider.dispatchEvent(new Event('input'));
     expect(render.mock.lastCall?.[0].shapes[0].points[1]).toEqual([25, 0]);
     reset!.click(); expect(slider.value).toBe('0');
