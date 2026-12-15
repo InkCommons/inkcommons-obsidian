@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.2] - 2026-12-15
+
+### Fixed
+
+- Offer note block removal and optional file deletion for every sketch, including sketches with strokes, using buttons or the context menu.
+
 ## [0.2.1] - 2026-12-15
 
 ### Changed

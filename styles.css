@@ -9,3 +9,4 @@
 .inkcommons-replay-time, .inkcommons-replay-timing { font-size: var(--font-ui-small); color: var(--text-muted); }
 .inkcommons-warning { color: var(--text-warning); }
 .inkcommons-preview > button + button { margin-left: 0.5em; }
+.inkcommons-sketch-actions { display: flex; flex-wrap: wrap; gap: 0.5em; }

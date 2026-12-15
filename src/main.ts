@@ -1,9 +1,10 @@
-import { App, Editor, MarkdownRenderChild, MarkdownView, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder } from 'obsidian';
+import { App, Editor, MarkdownRenderChild, MarkdownView, Menu, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder } from 'obsidian';
 import { emptyDrawing, newId, type Drawing, type FreeShape } from '@inkcommons/core';
 import { parseOwned, serialize } from './sketch';
 import { ReplayControls } from './replay-controls';
 import { removeSketchBlock } from './empty-sketch';
 import { DEFAULT_SETTINGS, resolveSketchFolder, type InkSettings, type FolderMode } from './storage';
+import { createSketchActions } from './sketch-actions';
 
 const svgNs = 'http://www.w3.org/2000/svg';
 function surface(drawing: Drawing): SVGSVGElement {
@@ -118,30 +119,37 @@ export default class InkCommonsPlugin extends Plugin {
       try {
         let xml = await this.app.vault.read(file);
         let replay: ReplayControls | null = null;
+        const edit = (): void => { void this.editSketch(file, xml, (updated, sketch) => { xml = updated; show(sketch); }); };
+        const unlink = (): void => { void removeSketch(false); };
+        const remove = (): void => { void removeSketch(true); };
+        const contextMenu = (event: MouseEvent): void => {
+          event.preventDefault(); event.stopPropagation();
+          const menu = new Menu();
+          menu.addItem(item => item.setTitle('Edit sketch').setIcon('pencil').onClick(edit));
+          menu.addItem(item => item.setTitle('Remove from note').setIcon('unlink').onClick(unlink));
+          menu.addItem(item => item.setTitle('Remove from note and delete file').setIcon('trash').onClick(remove));
+          menu.showAtMouseEvent(event);
+        };
+        box.addEventListener('contextmenu', contextMenu);
         ctx.addChild(new class extends MarkdownRenderChild {
-          onunload(): void { replay?.destroy(); replay = null; }
+          onunload(): void { replay?.destroy(); replay = null; box.removeEventListener('contextmenu', contextMenu); }
         }(box));
         const show = (drawing: Drawing): void => {
           replay?.destroy(); replay = null; box.empty();
           if (!drawing.shapes.length) {
             box.createEl('p', { text: 'This InkML sketch is empty. Edit it, remove its block from this note, or remove both the block and the file.', cls: 'inkcommons-warning' });
-            const unlink = box.createEl('button', { text: 'Remove from note' });
-            unlink.onclick = () => { void removeEmpty(false); };
-            const remove = box.createEl('button', { text: 'Remove from note and delete file' });
-            remove.onclick = () => { void removeEmpty(true); };
           } else {
             const svg = surface(drawing); render(svg, drawing); box.appendChild(svg);
             const replayHost = box.createDiv('inkcommons-replay');
             replay = new ReplayControls(replayHost, drawing, current => render(svg, current));
           }
-          const button = box.createEl('button', { text: 'Edit sketch' });
-          button.onclick = () => { void this.editSketch(file, xml, (updated, sketch) => { xml = updated; show(sketch); }); };
+          box.appendChild(createSketchActions(edit, unlink, remove));
         };
-        const removeEmpty = async (deleteFile: boolean): Promise<void> => {
+        const removeSketch = async (deleteFile: boolean): Promise<void> => {
           if (deleteFile && !window.confirm('Remove this block and delete the InkML file? Other notes may also refer to the file.')) return;
           try {
             const current = await this.app.vault.read(file);
-            if (current !== xml || parseOwned(current).shapes.length) throw new Error('The sketch changed. Reopen the note before removing it.');
+            if (current !== xml) throw new Error('The sketch changed. Reopen the note before removing it.');
             const section = ctx.getSectionInfo(el);
             const note = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
             if (!section || !(note instanceof TFile)) throw new Error('Cannot locate this block in the note. Reopen it and try again.');
