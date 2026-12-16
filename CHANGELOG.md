@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-16
+
 - Choose cursive independently for paragraphs, list items, tasks, block quotes, headings, tables, callouts and footnotes. All eight switches default to on when cursive is enabled.
 - Display handwriting in Live Preview headings, rendered callouts and table cells. Focused cells use the native editor.
 - Keep cursive words visibly separated in table cells, including on wrapped lines.

@@ -4,10 +4,11 @@ Create handwritten sketches in an Obsidian note with a pen, mouse, or touch. Req
 
 [InkCommons website](https://inkcommons.github.io/) · [InkCommons for Obsidian](https://inkcommons.github.io/obsidian/) · [Obsidian Community listing](https://community.obsidian.md/plugins/inkcommons)
 
-## What’s new in 0.6.0
+## What’s new in 0.7.0
 
-- Turn on **Show cursive in Live Preview** to animate your typing in five handwriting styles. The note stays editable Markdown. Digits, punctuation and common symbols follow the pen. Choose when to use ornate capitals or cursive link labels.
-- Insert a local PNG or JPEG and annotate it with ink or a highlighter. Add a simple Mermaid flowchart and edit its source in the drawing editor. Save the drawing as a composite SVG to keep the objects editable.
+- Choose cursive separately for paragraphs, list items, tasks, block quotes, headings, tables, callouts and footnotes. Live Preview now handwrites headings, rendered callouts and table cells.
+- Find InkCommons options in Obsidian’s settings search (Obsidian 1.13 or later).
+- The plugin file is about half its previous size, so Obsidian Sync Standard can sync it.
 
 [Watch the demo](https://inkcommons.github.io/obsidian/#demo) · [Download the demo vault](https://github.com/InkCommons/inkcommons-example-vault/releases/download/field-notebook-1/InkCommons-Field-Notebook.zip) · [Report an issue](https://github.com/InkCommons/inkcommons-obsidian/issues)
 
