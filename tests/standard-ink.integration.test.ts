@@ -69,7 +69,7 @@ describe('standard InkML references', () => {
   it('removes the selected link among identical links in reading view and keeps the file', async () => {
     const { default: Plugin } = await import('../src/main');
     const { TFile, Menu } = await import('obsidian');
-    const xml = readFileSync('docs/example-vault/pressure-demo.inkml', 'utf8');
+    const xml = readFileSync('tests/fixtures/pressure-demo.inkml', 'utf8');
     const note = new (TFile as any)('notes/note.md', 'md'), file = new (TFile as any)('notes/pressure-demo.inkml', 'inkml');
     const raw = '[[pressure-demo.inkml]]'; let text = `First ${raw}\nSecond ${raw}`;
     const first = text.indexOf(raw), second = text.lastIndexOf(raw);
@@ -165,7 +165,7 @@ describe('standard InkML references', () => {
   it('hides a standalone filename only after loading, and restores it when requested or unloaded', async () => {
     const { default: Plugin } = await import('../src/main');
     const { TFile } = await import('obsidian');
-    const xml = readFileSync('docs/example-vault/pressure-demo.inkml', 'utf8');
+    const xml = readFileSync('tests/fixtures/pressure-demo.inkml', 'utf8');
     const file = new (TFile as any)('notes/pressure-demo.inkml', 'inkml');
     let resolveRead!: (value: string) => void;
     const read = vi.fn(() => new Promise<string>(resolve => { resolveRead = resolve; }));
@@ -189,7 +189,7 @@ describe('standard InkML references', () => {
   it('keeps links with custom labels or surrounding text visible', async () => {
     const { default: Plugin } = await import('../src/main');
     const { TFile } = await import('obsidian');
-    const xml = readFileSync('docs/example-vault/pressure-demo.inkml', 'utf8');
+    const xml = readFileSync('tests/fixtures/pressure-demo.inkml', 'utf8');
     const file = new (TFile as any)('notes/pressure-demo.inkml', 'inkml');
     const app = { vault: { read: async () => xml }, metadataCache: { getFirstLinkpathDest: () => file } };
     const plugin = new Plugin(app as any, {} as any) as any; await plugin.onload();
@@ -238,7 +238,7 @@ describe('standard InkML references', () => {
   it('renders inline InkML and a relative Markdown link, leaving the link intact', async () => {
     const { default: Plugin } = await import('../src/main');
     const { TFile } = await import('obsidian');
-    const xml = readFileSync('docs/example-vault/pressure-demo.inkml', 'utf8');
+    const xml = readFileSync('tests/fixtures/pressure-demo.inkml', 'utf8');
     const note = new (TFile as any)('notes/note.md', 'md');
     const file = new (TFile as any)('notes/pressure-demo.inkml', 'inkml');
     const app = { vault: { getAbstractFileByPath: () => note, read: vi.fn(async () => xml) }, metadataCache: { getFirstLinkpathDest: vi.fn(() => file) } };
@@ -299,7 +299,7 @@ describe('standard InkML references', () => {
     const { default: Plugin } = await import('../src/main');
     const { openExtendedEditor } = await import('../src/extended-editor');
     const { emptyDrawing, toSvg } = await import('@inkcommons/core/editor');
-    const xml = readFileSync('docs/example-vault/pressure-demo.inkml', 'utf8');
+    const xml = readFileSync('tests/fixtures/pressure-demo.inkml', 'utf8');
     const drawing = emptyDrawing(); drawing.shapes.push({ id: 'r', kind: 'rect', x: 1, y: 2, w: 30, h: 40 });
     const svg = toSvg(drawing);
     const app = { fileManager: { getAvailablePathForAttachment: vi.fn(async () => 'notes/copy.svg') }, vault: { create: vi.fn(async (path: string) => ({ path })) } };
