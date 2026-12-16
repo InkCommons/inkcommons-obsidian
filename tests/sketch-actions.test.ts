@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createSketchActions } from '../src/sketch-actions';
+
+beforeAll(() => {
+  (globalThis as any).createDiv = () => document.createElement('div');
+  (HTMLElement.prototype as any).createEl = function(tag: string) { const el = document.createElement(tag); this.appendChild(el); return el; };
+});
 
 describe('sketch actions', () => {
   it('offers compact accessible edit and menu buttons', () => {

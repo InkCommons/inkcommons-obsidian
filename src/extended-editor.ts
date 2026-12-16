@@ -1,4 +1,5 @@
-import { editDrawing, drawingContent, drawingFormat, drawingSvg, drawingStatus, fromInkml, toInkml, fromSvg, toSvg, flattenInkTiming } from '@inkcommons/core/editor';
+import { editDrawing, drawingContent, drawingFormat, drawingSvg, drawingStatus, fromInkml, toInkml, fromSvg, toSvg, flattenInkTiming } from '@inkcommons/core/editor/host';
+import type { EditorStorage } from '@inkcommons/core/editor/host';
 import { requireSafeSvg } from './safe-svg';
 
 export { drawingFormat, drawingSvg, drawingStatus, flattenInkTiming };
@@ -10,19 +11,16 @@ export async function flattenComposite(source: string): Promise<string | null> {
   return flattened === null ? null : toSvg(fromSvg(flattened));
 }
 export type DrawingResult = { status: 'cancelled' } | { status: 'unchanged' } | { status: 'emptied' } | { status: 'saved'; text: string };
-export async function openExtendedEditor(source: string, signal?: AbortSignal, grid?: { visible: boolean; spacing: number }): Promise<DrawingResult> {
+export async function openExtendedEditor(source: string, signal?: AbortSignal, grid?: { visible: boolean; spacing: number }, storage?: EditorStorage): Promise<DrawingResult> {
   if (source.length > 4_000_000 || /<!DOCTYPE/i.test(source)) throw new Error('Unsupported or oversized drawing.');
   const format = drawingFormat(source);
   if (format === 'svg') requireSafeSvg(source);
   if ((format === 'inkml' && toInkml(fromInkml(source, { preserveCoordinates: true, minWidth: 1200, minHeight: 800 })) !== source) ||
       (format === 'svg' && toSvg(fromSvg(source)) !== source) || !format) throw new Error('This drawing cannot safely be edited.');
-  const mount = document.createElement('div');
-  document.body.appendChild(mount);
-  mount.className = 'inkcommons-editor-host';
-  const host = document.createElement('div');
-  mount.append(host);
+  const mount = document.body.createDiv('inkcommons-editor-host');
+  const host = mount.createDiv();
   try {
-    const text = await editDrawing(host, source, { tool: 'free', sketch: true, full: true, ink: 'full', signal, expandable: true, minWidth: 1200, minHeight: 800, gridVisible: grid?.visible, gridSpacing: grid?.spacing });
+    const text = await editDrawing(host, source, { tool: 'free', sketch: true, full: true, ink: 'full', signal, expandable: true, minWidth: 1200, minHeight: 800, gridVisible: grid?.visible, gridSpacing: grid?.spacing, storage });
     if (text === null) return { status: 'cancelled' };
     if (text === source) return { status: 'unchanged' };
     if (drawingContent(text) === 'empty') return { status: drawingContent(source) === 'empty' ? 'unchanged' : 'emptied' };

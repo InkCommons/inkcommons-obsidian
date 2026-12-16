@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.7] - 2026-12-16
+
+- Share replay, rendering, and SVG checks with the InkCommons plugin package.
+- Store editor preferences and remembered signatures in Obsidian plugin data instead of browser storage. Previously stored browser preferences and signatures are not imported.
+- Use Obsidian confirmation dialogs and improve support for popout windows.
+- Build and attest release assets in GitHub Actions.
+
 ## [0.5.6] - 2026-12-16
 
 - Restore actions to remove a standard sketch link, optionally moving its file to the trash after confirmation.

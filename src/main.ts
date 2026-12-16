@@ -11,6 +11,7 @@ import { toInkml, fromInkml, mmToDrawingUnits } from '@inkcommons/core';
 import { surface, render } from './surface';
 import { prepareNewDrawing } from './new-drawing';
 import { requireSafeSvg } from './safe-svg';
+import type { EditorStorage } from '@inkcommons/core/editor/host';
 import { replaceInlineInkml } from './inline-ink';
 import { createInkLivePreview, type LiveInkReference } from './live-preview';
 import { removeLinkAt } from './link-removal';
@@ -23,6 +24,7 @@ class SketchModal extends Modal {
   private width = 3;
   private dirty = false;
   private saving = false;
+  private confirmingDiscard = false;
   private active: FreeShape | null = null;
   private started = 0;
   private sessionStart = performance.now();
@@ -82,11 +84,27 @@ class SketchModal extends Modal {
     finally { this.saving = false; }
   }
   close(): void {
-    if (this.saving) return;
-    if (this.dirty && !window.confirm('Discard unsaved sketch changes?')) return;
-    super.close();
+    if (this.saving || this.confirmingDiscard) return;
+    if (!this.dirty) { super.close(); return; }
+    this.confirmingDiscard = true;
+    new DiscardSketchModal(this.app, confirmed => {
+      this.confirmingDiscard = false;
+      if (confirmed) { this.dirty = false; super.close(); }
+    }).open();
   }
   onClose(): void { this.contentEl.empty(); }
+}
+
+class DiscardSketchModal extends Modal {
+  private confirmed = false;
+  constructor(app: App, private complete: (confirmed: boolean) => void) { super(app); }
+  onOpen(): void {
+    this.titleEl.setText('Discard unsaved sketch changes?');
+    const buttons = this.contentEl.createDiv('inkcommons-sketch-actions');
+    buttons.createEl('button', { text: 'Keep editing' }).onclick = () => this.close();
+    buttons.createEl('button', { text: 'Discard changes', cls: 'mod-warning' }).onclick = () => { this.confirmed = true; this.close(); };
+  }
+  onClose(): void { this.contentEl.empty(); this.complete(this.confirmed); }
 }
 
 class FlattenChoiceModal extends Modal {
@@ -124,6 +142,16 @@ type PrepareReferenceRemoval = () => Promise<() => Promise<void>>;
 export default class InkCommonsPlugin extends Plugin {
   settings: InkSettings = { ...DEFAULT_SETTINGS };
   private newEditor: AbortController | null = null;
+  private settingsWrites: Promise<void> = Promise.resolve();
+  readonly editorStorage: EditorStorage = {
+    getItem: key => this.settings.editorData[key] ?? null,
+    setItem: (key, value) => { this.settings.editorData = { ...this.settings.editorData, [key]: value }; void this.persistSettings().catch(error => new Notice(`InkCommons: Could not save editor preferences: ${error instanceof Error ? error.message : String(error)}`, 10000)); },
+    removeItem: key => { const data = { ...this.settings.editorData }; delete data[key]; this.settings.editorData = data; void this.persistSettings().catch(error => new Notice(`InkCommons: Could not save editor preferences: ${error instanceof Error ? error.message : String(error)}`, 10000)); },
+  };
+  persistSettings(): Promise<void> {
+    const next = this.settingsWrites.catch(() => {}).then(() => this.saveData(this.settings));
+    this.settingsWrites = next; return next;
+  }
   private filenameParagraphs = new Set<HTMLElement>();
   private refreshLivePreviews: () => void = () => {};
   onunload(): void {
@@ -137,7 +165,13 @@ export default class InkCommonsPlugin extends Plugin {
     this.refreshLivePreviews();
   }
   async onload(): Promise<void> {
-    this.settings = { ...DEFAULT_SETTINGS, ...await this.loadData() };
+    const loaded: unknown = await this.loadData();
+    const saved = loaded && typeof loaded === 'object' && !Array.isArray(loaded) ? loaded as Partial<InkSettings> : {};
+    const stored = saved.editorData && typeof saved.editorData === 'object' && !Array.isArray(saved.editorData) ? saved.editorData : {};
+    const editorData = Object.fromEntries(Object.entries(stored).filter(([key, value]) => key !== '__proto__' && typeof value === 'string'));
+    this.settings = { ...DEFAULT_SETTINGS, ...saved, editorData };
+    if (typeof this.settings.fixedFolder !== 'string') this.settings.fixedFolder = DEFAULT_SETTINGS.fixedFolder;
+    if (typeof this.settings.relativeFolder !== 'string') this.settings.relativeFolder = DEFAULT_SETTINGS.relativeFolder;
     if (!['obsidian', 'fixed', 'relative'].includes(this.settings.folderMode)) this.settings.folderMode = 'obsidian';
     if (!['ask', 'copy', 'overwrite'].includes(this.settings.flattenMode)) this.settings.flattenMode = 'ask';
     if (typeof this.settings.gridVisible !== 'boolean') this.settings.gridVisible = true;
@@ -202,7 +236,8 @@ export default class InkCommonsPlugin extends Plugin {
         if (!(file instanceof TFile) || !['inkml', 'svg'].includes(file.extension.toLowerCase())) continue;
         link.dataset.inkcommonsProcessed = 'true';
         const parent = link.closest('p') || link;
-        const box = el.ownerDocument.createElement('div'); box.className = 'inkcommons-preview';
+        const box = parent.createDiv('inkcommons-preview');
+        box.remove();
         const isInk = file.extension.toLowerCase() === 'inkml';
         let disposed = false;
         const paragraphs = this.filenameParagraphs;
@@ -313,7 +348,7 @@ export default class InkCommonsPlugin extends Plugin {
             if (controller.signal.aborted) return;
             if (current !== xml) throw new Error('The drawing changed. Reopen the note before editing.');
             const source = file.extension === 'inkml' ? toInkml(parseOwned(current)) : current;
-            const result = await openExtendedEditor(source, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) });
+            const result = await openExtendedEditor(source, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) }, this.editorStorage);
             if (controller.signal.aborted) return;
             if (result.status === 'cancelled' || result.status === 'unchanged') return;
             if (result.status === 'emptied') { new Notice('The drawing was emptied. The original was kept; remove it from the note if desired.', 10000); return; }
@@ -386,7 +421,7 @@ export default class InkCommonsPlugin extends Plugin {
           } catch (error) { new Notice(`InkCommons: ${error instanceof Error ? error.message : String(error)}`, 10000); }
         };
         const removeSketch = async (deleteFile: boolean): Promise<void> => {
-          if (deleteFile && !window.confirm('Remove this block and delete the InkML file? Other notes may also refer to the file.')) return;
+          if (deleteFile && !await new Promise<boolean>(resolve => new DeleteAttachmentModal(this.app, resolve).open())) return;
           try {
             const current = await this.app.vault.read(file);
             if (current !== xml) throw new Error('The sketch changed. Reopen the note before removing it.');
@@ -446,7 +481,7 @@ export default class InkCommonsPlugin extends Plugin {
       try {
         const original = source; const { canonical, owned } = inspect(original);
         if (!canonical) throw new Error('This InkML cannot safely be edited.');
-        const result = await openExtendedEditor(canonical, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) });
+        const result = await openExtendedEditor(canonical, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) }, this.editorStorage);
         if (controller.signal.aborted || result.status === 'cancelled' || result.status === 'unchanged') return;
         if (result.status === 'emptied') { new Notice('The drawing was emptied. The original was kept.', 10000); return; }
         if (drawingFormat(result.text) === 'svg') {
@@ -495,7 +530,7 @@ export default class InkCommonsPlugin extends Plugin {
       const controller = new AbortController(); editor = controller;
       try {
         const original = source;
-        const result = await openExtendedEditor(original, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) });
+        const result = await openExtendedEditor(original, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) }, this.editorStorage);
         if (controller.signal.aborted || result.status === 'cancelled' || result.status === 'unchanged') return;
         if (result.status === 'emptied') { new Notice('The drawing was emptied. The original was kept.', 10000); return; }
         if (drawingFormat(result.text) !== 'svg') throw new Error('Unsupported drawing format.');
@@ -578,7 +613,7 @@ export default class InkCommonsPlugin extends Plugin {
     const noteIsCurrent = (): boolean => view.file === note && view.editor === editor && this.app.workspace.getActiveViewOfType(MarkdownView) === view;
     try {
       const source = toInkml(drawing);
-      const result = await openExtendedEditor(source, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) });
+      const result = await openExtendedEditor(source, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) }, this.editorStorage);
       if (controller.signal.aborted) return;
       const prepared = prepareNewDrawing(result);
       if (!prepared) return;
@@ -640,43 +675,43 @@ class InkSettingsTab extends PluginSettingTab {
     const { containerEl } = this; containerEl.empty();
     new Setting(containerEl).setName('Show sketch filenames').setDesc('Display standalone filename links above their drawing. Links with custom text or surrounding text stay visible.').addToggle(toggle => toggle
       .setValue(this.plugin.settings.showFilename)
-      .onChange(async value => { this.plugin.setShowFilename(value); await this.plugin.saveData(this.plugin.settings); }));
+      .onChange(async value => { this.plugin.setShowFilename(value); await this.plugin.persistSettings(); }));
     new Setting(containerEl).setName('Crop ink previews').setDesc('Fit handwritten ink in notes to its strokes. This does not change the stored drawing.').addToggle(toggle => toggle
       .setValue(this.plugin.settings.cropPreview)
-      .onChange(async value => { this.plugin.settings.cropPreview = value; await this.plugin.saveData(this.plugin.settings); }));
+      .onChange(async value => { this.plugin.settings.cropPreview = value; await this.plugin.persistSettings(); }));
     new Setting(containerEl).setName('Preview margin').setDesc('Space around cropped ink, in drawing units (0–200).').addText(text => {
       text.inputEl.type = 'number'; text.inputEl.min = '0'; text.inputEl.max = '200'; text.inputEl.step = '1';
       text.setValue(String(this.plugin.settings.cropPadding)).onChange(async value => {
         const n = Number(value); if (!Number.isFinite(n) || n < 0 || n > 200) return;
-        this.plugin.settings.cropPadding = n; await this.plugin.saveData(this.plugin.settings);
+        this.plugin.settings.cropPadding = n; await this.plugin.persistSettings();
       });
     });
     new Setting(containerEl).setName('Show drawing grid').setDesc('Display the grid when opening the drawing editor.').addToggle(toggle => toggle
       .setValue(this.plugin.settings.gridVisible)
-      .onChange(async value => { this.plugin.settings.gridVisible = value; await this.plugin.saveData(this.plugin.settings); }));
+      .onChange(async value => { this.plugin.settings.gridVisible = value; await this.plugin.persistSettings(); }));
     new Setting(containerEl).setName('Grid spacing (mm)').setDesc('Default 5 mm, using 96 CSS pixels per inch. Physical screen size varies.').addText(text => {
       text.inputEl.type = 'number'; text.inputEl.min = '1'; text.inputEl.max = '100'; text.inputEl.step = '0.5';
       text.setValue(String(this.plugin.settings.gridStepMm)).onChange(async value => {
         const n = Number(value); if (!Number.isFinite(n) || n < 1 || n > 100) return;
-        this.plugin.settings.gridStepMm = n; await this.plugin.saveData(this.plugin.settings);
+        this.plugin.settings.gridStepMm = n; await this.plugin.persistSettings();
       });
     });
     new Setting(containerEl).setName('Flatten timing').setDesc('Choose whether to ask, save an untimed copy, or replace the original sketch.').addDropdown(dropdown => dropdown
       .addOption('ask', 'Ask each time').addOption('copy', 'Create a copy').addOption('overwrite', 'Replace original')
       .setValue(this.plugin.settings.flattenMode)
-      .onChange(async value => { this.plugin.settings.flattenMode = value as FlattenMode; await this.plugin.saveData(this.plugin.settings); }));
+      .onChange(async value => { this.plugin.settings.flattenMode = value as FlattenMode; await this.plugin.persistSettings(); }));
     new Setting(containerEl).setName('Sketch storage').setDesc('Choose where new InkML files are saved. Existing sketches stay where they are.').addDropdown(dropdown => dropdown
       .addOption('obsidian', 'Obsidian attachment location')
       .addOption('fixed', 'Specific vault folder')
       .addOption('relative', 'Folder relative to the note')
       .setValue(this.plugin.settings.folderMode)
-      .onChange(async value => { this.plugin.settings.folderMode = value as FolderMode; await this.plugin.saveData(this.plugin.settings); this.display(); }));
+      .onChange(async value => { this.plugin.settings.folderMode = value as FolderMode; await this.plugin.persistSettings(); this.display(); }));
     if (this.plugin.settings.folderMode !== 'obsidian') {
       const fixed = this.plugin.settings.folderMode === 'fixed';
       new Setting(containerEl).setName(fixed ? 'Vault folder' : 'Relative folder')
         .setDesc(fixed ? 'Path from the vault root. Leave empty for the vault root.' : 'Subfolder of the note’s folder. Leave empty to store beside the note.')
         .addText(text => text.setPlaceholder('InkCommons').setValue(fixed ? this.plugin.settings.fixedFolder : this.plugin.settings.relativeFolder)
-          .onChange(async value => { if (fixed) this.plugin.settings.fixedFolder = value; else this.plugin.settings.relativeFolder = value; await this.plugin.saveData(this.plugin.settings); }));
+          .onChange(async value => { if (fixed) this.plugin.settings.fixedFolder = value; else this.plugin.settings.relativeFolder = value; await this.plugin.persistSettings(); }));
     }
   }
 }

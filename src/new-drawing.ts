@@ -1,5 +1,5 @@
 import { emptyDrawing, fromInkml } from '@inkcommons/core';
-import { drawingFormat } from '@inkcommons/core/editor';
+import { drawingFormat } from '@inkcommons/core/editor/host';
 import type { DrawingResult } from './extended-editor';
 import { serialize } from './sketch';
 

@@ -22,3 +22,6 @@
 !/.npmrc
 !/THIRD-PARTY-LICENSES/
 !/THIRD-PARTY-LICENSES/**
+!/.github/
+!/.github/workflows/
+!/.github/workflows/**

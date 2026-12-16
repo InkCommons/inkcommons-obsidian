@@ -12,8 +12,10 @@ vi.mock('obsidian', async () => {
   }
   class Plugin {
     app: any; processors: Record<string, any> = {}; postprocessor: any;
+    saved: unknown[] = [];
     constructor(app: any) { this.app = app; }
     loadData() { return Promise.resolve({}); }
+    async saveData(value: unknown) { this.saved.push(structuredClone(value)); }
     addSettingTab() {} addCommand() {} addRibbonIcon() {} registerEditorExtension() {} registerEvent() {}
     registerMarkdownCodeBlockProcessor(name: string, cb: any) { this.processors[name] = cb; }
     registerMarkdownPostProcessor(cb: any) { this.postprocessor = cb; }
@@ -48,9 +50,21 @@ beforeAll(() => {
   proto.createEl = function(tag: string, options: any = {}) { const el = document.createElement(tag); if (options.text) el.textContent = options.text; if (options.cls) el.className = options.cls; if (options.attr) for (const [k,v] of Object.entries(options.attr)) el.setAttribute(k, String(v)); this.appendChild(el); return el; };
   proto.empty = function() { this.replaceChildren(); };
   proto.setText = function(text: string) { this.textContent = text; };
+  (globalThis as any).createDiv = () => document.createElement('div');
 });
 
 describe('standard InkML references', () => {
+  it('stores editor preferences and remembered signatures in plugin data', async () => {
+    const { default: Plugin } = await import('../src/main');
+    const plugin = new Plugin({} as any, {} as any) as any; await plugin.onload();
+    plugin.editorStorage.setItem('pwo.draw.pressure', '0');
+    plugin.editorStorage.setItem('pwo.pdf.signature', 'sample-signature');
+    await plugin.persistSettings();
+    expect(plugin.saved.at(-1).editorData).toEqual({ 'pwo.draw.pressure': '0', 'pwo.pdf.signature': 'sample-signature' });
+    expect(plugin.editorStorage.getItem('pwo.draw.pressure')).toBe('0');
+    plugin.editorStorage.removeItem('pwo.pdf.signature'); await plugin.persistSettings();
+    expect(plugin.saved.at(-1).editorData).toEqual({ 'pwo.draw.pressure': '0' });
+  });
   it('offers link and file removal for an empty sketch', async () => {
     const { default: Plugin } = await import('../src/main');
     const { Menu } = await import('obsidian');
