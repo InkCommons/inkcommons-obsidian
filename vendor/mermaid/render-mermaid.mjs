@@ -1,7 +1,7 @@
 // Obsidian adaptation, 2026-12-16. Disable standalone URL mode in the CommonJS build.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // DIAG-010. The three shipped files share one trusted, local application directory.
-const expectedFrameDigest = '36bc1c4d6e81cf2b975567b33f3fcb82ce806739941745b76ffdee510d49d200';
+const expectedFrameDigest = '7c515efb466139ed35a2653a0e632d306c14ab3f25a0dedddf747ce2238945ea';
 
 // Both loading modes use the same sandbox and message protocol. The packager pins
 // the exact UTF-8 bytes accepted from a single-file (e.g. CommonJS) host.
