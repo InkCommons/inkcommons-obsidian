@@ -4,7 +4,7 @@ import { Compartment } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { editorInfoField, editorLivePreviewField } from 'obsidian';
 import { cursiveExtension } from '../src/cursive-extension';
-import { mountCursiveTyping, typingOptions } from '../src/cursive/typing.js';
+import { livePreviewSelector, mountCursiveTyping, typingOptions } from '../src/cursive/typing.js';
 
 vi.mock('obsidian', async () => {
   const { StateField } = await import('@codemirror/state');
@@ -31,6 +31,7 @@ it('mounts only in enabled Live Preview notes and preserves text and cursor', ()
     options = typingOptions({ enabled: true, pen: true, left: true });
     adapter.configure();
     const layer = mount.mock.results[0].value;
+    expect(mount.mock.calls[0][1]).toBe(livePreviewSelector);
     const range = document.createRange();
     range.selectNodeContents(view.contentDOM.querySelector('.cm-line')!.firstChild!);
     const align = mount.mock.calls[0][4]!;
@@ -69,5 +70,25 @@ it('keeps link labels native and ornaments sentence initials by default', () => 
   for (const ornateCapitals of ['sentence', 'word', 'always', 'never']) {
     const input = { links: true, ornateCapitals };
     expect(typingOptions(input)).toMatchObject(input);
+  }
+});
+
+it('leaves nested table cell editors native', () => {
+  const parent = document.createElement('div');
+  parent.className = 'cm-table-widget';
+  document.body.append(parent);
+  const adapter = cursiveExtension(() => typingOptions({ enabled: true }), vi.fn());
+  const mount = vi.mocked(mountCursiveTyping);
+  const count = mount.mock.calls.length;
+  const view = new EditorView({
+    parent, doc: 'Editing', extensions: [editorInfoField, editorLivePreviewField, adapter.extension],
+  });
+  try {
+    adapter.configure();
+    expect(mount).toHaveBeenCalledTimes(count);
+  } finally {
+    view.destroy();
+    adapter.dispose();
+    parent.remove();
   }
 });

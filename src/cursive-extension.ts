@@ -1,7 +1,7 @@
 import { StateEffect } from '@codemirror/state';
 import { Decoration, ViewPlugin, type EditorView, type ViewUpdate, type DecorationSet } from '@codemirror/view';
 import { editorInfoField, editorLivePreviewField } from 'obsidian';
-import { mountCursiveTyping, type TypingLayer, type TypingOptions, type WordMetric } from './cursive/typing.js';
+import { livePreviewSelector, mountCursiveTyping, type TypingLayer, type TypingOptions, type WordMetric } from './cursive/typing.js';
 
 const setSpacing = StateEffect.define<DecorationSet>();
 
@@ -52,7 +52,10 @@ export function cursiveExtension(settings: () => TypingOptions, unavailable: () 
     sync(configured = false) {
       const state = this.view.state;
       const options = settings();
+      // A focused cell can have a nested CodeMirror view. Only the note
+      // paints the widget and the cell editor always keeps native text.
       const file = !disposed && options.enabled && state.field(editorLivePreviewField, false)
+        && !this.view.contentDOM.closest('.cm-table-widget, .cm-callout')
         ? state.field(editorInfoField, false)?.file?.path : undefined;
       if (file !== this.file) {
         this.layer?.dispose();
@@ -60,7 +63,7 @@ export function cursiveExtension(settings: () => TypingOptions, unavailable: () 
         this.file = file;
         if (configured && this.spacing.size) this.view.dispatch({ effects: setSpacing.of(Decoration.none) });
         this.spacing = Decoration.none;
-        if (file) this.layer = mountCursiveTyping(this.view.contentDOM, ':scope > .cm-line', options, unavailable,
+        if (file) this.layer = mountCursiveTyping(this.view.contentDOM, livePreviewSelector, options, unavailable,
           metrics => this.align(metrics));
       } else if (configured) this.layer?.configure(options);
     }
