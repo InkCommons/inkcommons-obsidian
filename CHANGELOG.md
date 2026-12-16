@@ -5,6 +5,9 @@
 - Choose cursive independently for paragraphs, list items, tasks, block quotes, headings, tables, callouts and footnotes. All eight switches default to on when cursive is enabled.
 - Display handwriting in Live Preview headings, rendered callouts and table cells. Focused cells use the native editor.
 - Keep cursive words visibly separated in table cells, including on wrapped lines.
+- Reduce main.js from 7.3 MB to 3.9 MB so Obsidian Sync Standard can sync it. The isolated Mermaid renderer ships compressed and is unpacked and verified on first use.
+- List InkCommons settings in Obsidian's settings search (1.13 or later). Older versions keep the same settings page.
+- Use the theme's monospace font in the drawing editor.
 
 ## [0.6.0] - 2026-12-16
 
