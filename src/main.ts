@@ -702,6 +702,13 @@ class InkSettingsTab extends PluginSettingTab {
       .addToggle(t => t.setValue(typing.pen).onChange(v => this.plugin.setTyping({ pen: v })));
     new Setting(containerEl).setName('Left-handed writing')
       .addToggle(t => t.setValue(typing.left).onChange(v => this.plugin.setTyping({ left: v })));
+    for (const [key, name] of [
+      ['accents', 'Accents and cedillas'], ['dots', 'Dots on i and j'], ['tBars', 'Lowercase t bars'],
+    ] as const) {
+      new Setting(containerEl).setName(name).addDropdown(d => d.addOptions({
+        letter: 'After the letter', lift: 'At the next lift', word: 'At the end of the word',
+      }).setValue(typing[key]).onChange(v => this.plugin.setTyping({ [key]: v })));
+    }
     new Setting(containerEl).setName('Writing speed').addSlider(s => s.setLimits(0.25, 4, 0.25)
       .setValue(typing.speed).setDynamicTooltip().onChange(v => this.plugin.setTyping({ speed: v })));
     new Setting(containerEl).setName('Drawings').setHeading();

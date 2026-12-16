@@ -74,8 +74,9 @@ Enable **Settings → InkCommons → Cursive typing → Show cursive in Live Pre
 
 - Pick Everyday, Connected, Anglaise, Ronde or Manuscript.
 - Toggle **Animate new letters** and set writing speed from 0.25× to 4×. System reduced motion takes precedence.
+- Choose when to add accents, dots, and lowercase t bars independently. Each can follow the letter, wait for the next lift or wait until the end of the word.
 - Turn on **Pen cursor** to follow the current stroke. **Left-handed writing** changes the pen profile and mirrors the cursor. The cursor also works with static cursive.
 
 Your note remains ordinary Markdown. InkCommons paints supported words locally while you edit. Links, code and properties keep native text. Long or wrapped words and unsupported characters may use native text. Text selection and caret positions follow the underlying editor, so their alignment inside ligatures is approximate. This requires WebAssembly and CSS Custom Highlights. When unavailable the text stays visible.
 
-This preview includes the generated typing module, declarations and stylesheet from the local InkCommons plugin revision `bee96e2515fdd9f2db744a1ea249448fc1f572c0` in `src/cursive`. Refresh all three from `dist/typing.js`, `dist/types/typing.d.ts` and `typing.css` together. The drawing integration keeps its existing dependency pin.
+This preview includes the generated typing module, declarations and stylesheet from the local InkCommons plugin revision `cb37e9c4fecc15634389e54f3ad5d5d8f6ede29b` in `src/cursive`. Refresh all three from `dist/typing.js`, `dist/types/typing.d.ts` and `typing.css` together. The drawing integration keeps its existing dependency pin.
