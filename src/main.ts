@@ -9,6 +9,7 @@ import { DEFAULT_SETTINGS, resolveSketchFolder, type InkSettings, type FolderMod
 import { createSketchActions } from './sketch-actions';
 import { flattenTiming, insertSketchCopy, replaceSketchPath } from './flatten';
 import { openExtendedEditor, drawingFormat, drawingSvg, drawingStatus, flattenComposite } from './extended-editor';
+import { renderMermaid } from './mermaid-renderer';
 import { toInkml, fromInkml, mmToDrawingUnits } from '@inkcommons/core';
 import { surface, render } from './surface';
 import { prepareNewDrawing } from './new-drawing';
@@ -362,7 +363,7 @@ export default class InkCommonsPlugin extends Plugin {
             if (controller.signal.aborted) return;
             if (current !== xml) throw new Error('The drawing changed. Reopen the note before editing.');
             const source = file.extension === 'inkml' ? toInkml(parseOwned(current)) : current;
-            const result = await openExtendedEditor(source, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) }, this.editorStorage);
+            const result = await openExtendedEditor(source, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) }, this.editorStorage, { renderMermaid });
             if (controller.signal.aborted) return;
             if (result.status === 'cancelled' || result.status === 'unchanged') return;
             if (result.status === 'emptied') { new Notice('The drawing was emptied. The original was kept; remove it from the note if desired.', 10000); return; }
@@ -495,7 +496,7 @@ export default class InkCommonsPlugin extends Plugin {
       try {
         const original = source; const { canonical, owned } = inspect(original);
         if (!canonical) throw new Error('This InkML cannot safely be edited.');
-        const result = await openExtendedEditor(canonical, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) }, this.editorStorage);
+        const result = await openExtendedEditor(canonical, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) }, this.editorStorage, { renderMermaid });
         if (controller.signal.aborted || result.status === 'cancelled' || result.status === 'unchanged') return;
         if (result.status === 'emptied') { new Notice('The drawing was emptied. The original was kept.', 10000); return; }
         if (drawingFormat(result.text) === 'svg') {
@@ -544,7 +545,7 @@ export default class InkCommonsPlugin extends Plugin {
       const controller = new AbortController(); editor = controller;
       try {
         const original = source;
-        const result = await openExtendedEditor(original, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) }, this.editorStorage);
+        const result = await openExtendedEditor(original, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) }, this.editorStorage, { renderMermaid });
         if (controller.signal.aborted || result.status === 'cancelled' || result.status === 'unchanged') return;
         if (result.status === 'emptied') { new Notice('The drawing was emptied. The original was kept.', 10000); return; }
         if (drawingFormat(result.text) !== 'svg') throw new Error('Unsupported drawing format.');
@@ -627,7 +628,7 @@ export default class InkCommonsPlugin extends Plugin {
     const noteIsCurrent = (): boolean => view.file === note && view.editor === editor && this.app.workspace.getActiveViewOfType(MarkdownView) === view;
     try {
       const source = toInkml(drawing);
-      const result = await openExtendedEditor(source, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) }, this.editorStorage);
+      const result = await openExtendedEditor(source, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) }, this.editorStorage, { renderMermaid });
       if (controller.signal.aborted) return;
       const prepared = prepareNewDrawing(result);
       if (!prepared) return;

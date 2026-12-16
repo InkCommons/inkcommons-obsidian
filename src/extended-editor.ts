@@ -1,5 +1,5 @@
 import { editDrawing, drawingContent, drawingFormat, drawingSvg, drawingStatus, fromInkml, toInkml, fromSvg, toSvg, flattenInkTiming } from '@inkcommons/core/editor/host';
-import type { EditorStorage } from '@inkcommons/core/editor/host';
+import type { EditorStorage, MermaidRenderer } from '@inkcommons/core/editor/host';
 import { requireSafeSvg } from './safe-svg';
 
 export { drawingFormat, drawingSvg, drawingStatus, flattenInkTiming };
@@ -11,7 +11,7 @@ export async function flattenComposite(source: string): Promise<string | null> {
   return flattened === null ? null : toSvg(fromSvg(flattened));
 }
 export type DrawingResult = { status: 'cancelled' } | { status: 'unchanged' } | { status: 'emptied' } | { status: 'saved'; text: string };
-export async function openExtendedEditor(source: string, signal?: AbortSignal, grid?: { visible: boolean; spacing: number }, storage?: EditorStorage): Promise<DrawingResult> {
+export async function openExtendedEditor(source: string, signal?: AbortSignal, grid?: { visible: boolean; spacing: number }, storage?: EditorStorage, capabilities?: { renderMermaid?: MermaidRenderer }): Promise<DrawingResult> {
   if (source.length > 4_000_000 || /<!DOCTYPE/i.test(source)) throw new Error('Unsupported or oversized drawing.');
   const format = drawingFormat(source);
   if (format === 'svg') requireSafeSvg(source);
@@ -20,7 +20,7 @@ export async function openExtendedEditor(source: string, signal?: AbortSignal, g
   const mount = document.body.createDiv('inkcommons-editor-host');
   const host = mount.createDiv();
   try {
-    const text = await editDrawing(host, source, { tool: 'free', sketch: true, full: true, ink: 'full', signal, expandable: true, minWidth: 1200, minHeight: 800, gridVisible: grid?.visible, gridSpacing: grid?.spacing, storage });
+    const text = await editDrawing(host, source, { tool: 'free', sketch: true, full: true, ink: 'full', signal, expandable: true, minWidth: 1200, minHeight: 800, gridVisible: grid?.visible, gridSpacing: grid?.spacing, storage, renderMermaid: capabilities?.renderMermaid });
     if (text === null) return { status: 'cancelled' };
     if (text === source) return { status: 'unchanged' };
     if (drawingContent(text) === 'empty') return { status: drawingContent(source) === 'empty' ? 'unchanged' : 'emptied' };

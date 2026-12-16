@@ -1,0 +1,435 @@
+diff --git a/src/editor/draw/editor.ts b/src/editor/draw/editor.ts
+index 5e10e35..0303ad5 100644
+--- a/src/editor/draw/editor.ts
++++ b/src/editor/draw/editor.ts
+@@ -13,6 +13,7 @@ import {
+   type Drawing, type End, type FreeShape, type LineShape, type Pt, type Shape, type TextRun, type TextShape,
+ } from './model';
+ import { NOMINAL_PRESSURE } from './pressure';
++import { readBitmap } from './image-import';
+ import { exportPng } from './raster';
+ import { lineSizes, normalizeRuns, runsFromHtml, runsOf, runsToHtml, styleRuns } from './rich';
+ import { drawingBody, shapeSvg, toSvg } from './svg';
+@@ -22,6 +23,7 @@ import { fitZoom, lassoPick, preferPressure, pressurePreferred, SKETCH_COLOURS,
+ import { keyCommand, withKey, type KeyCommand } from './keys';
+ import { growCanvas } from '../../canvas';
+ import type { EditorStorage } from '../app/storage';
++import { passiveMermaidSvg, type MermaidRenderer } from './mermaid';
+ 
+ /** DRAW-028: the lasso; DRAW-029: the hand, both of the sketch bar. */
+ export type Tool = 'select' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'free' | 'highlight' | 'text' | 'wire' | 'eraser' | 'lasso' | 'hand';
+@@ -29,6 +31,7 @@ export type Tool = 'select' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'free' | '
+ /** PDF-021: how the editor opens — over a picture of a PDF page, for example. */
+ export interface DrawOptions {
+   storage?: EditorStorage;
++  renderMermaid?: MermaidRenderer;
+   expandable?: boolean;
+   gridSpacing?: number;
+   gridVisible?: boolean;
+@@ -100,6 +103,8 @@ export function shapeName(s: Shape): string {
+       return t('draw.ellipse');
+     case 'free':
+       return s.highlight ? t('pdf.highlight') : t('draw.free');
++    case 'mermaid':
++      return 'Mermaid diagram';
+     case 'image':
+       return s.alt ? `${t('draw.picture')}: ${s.alt}` : t('draw.picture');
+     default:
+@@ -316,7 +321,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+         const b = bbox(s) ?? domBox(s.id);
+         if (!b) continue;
+         overlay.append(svgEl('rect', { x: b[0] - 3, y: b[1] - 3, width: b[2] - b[0] + 6, height: b[3] - b[1] + 6, class: 'draw-selection' }));
+-        if ((s.kind === 'rect' || s.kind === 'ellipse' || s.kind === 'image') && selected.length === 1) overlay.append(svgEl('rect', { x: b[2] - 4, y: b[3] - 4, width: 8, height: 8, class: 'draw-handle', 'data-handle': 'resize' }));
++        if ((s.kind === 'rect' || s.kind === 'ellipse' || s.kind === 'image' || s.kind === 'mermaid') && selected.length === 1) overlay.append(svgEl('rect', { x: b[2] - 4, y: b[3] - 4, width: 8, height: 8, class: 'draw-handle', 'data-handle': 'resize' }));
+         if (s.kind === 'line' && selected.length === 1)
+           for (const [i, p] of s.points.entries()) {
+             const end = i === 0 || i === s.points.length - 1;
+@@ -350,7 +355,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+         if (document.activeElement !== valueInput) valueInput.value = one.value ?? '';
+       }
+       if ((one?.kind === 'text' || one?.kind === 'line') && document.activeElement !== textInput) textInput.value = one.kind === 'text' ? one.text : (one.label ?? '');
+-      if (one && one.kind !== 'raw' && one.kind !== 'image') {
++      if (one && one.kind !== 'raw' && one.kind !== 'image' && one.kind !== 'mermaid') {
+         strokeInput.value = /^#[0-9a-f]{6}$/i.test(one.stroke ?? '') ? one.stroke! : '#000000';
+         noFill.checked = !one.fill || one.fill === 'none';
+         if (!noFill.checked && /^#[0-9a-f]{6}$/i.test(one.fill!)) fillInput.value = one.fill!;
+@@ -502,6 +507,10 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+       });
+     };
+ 
++    // SVG images have a native browser drag gesture that cancels pointer drawing.
++    // Internal movement uses pointer events; external drag/drop targets are unaffected.
++    svg.addEventListener('dragstart', (e) => e.preventDefault());
++
+     svg.addEventListener('pointerdown', (e) => {
+       if (e.pointerType === 'pen') penSeen = true;
+       // DRAW-023: a finger moves the view (see the stage).
+@@ -712,7 +721,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+           s.w = Math.max(d.grid || 4, q[0] - s.x);
+           s.h = Math.max(d.grid || 4, q[1] - s.y);
+           render();
+-        } else if (s?.kind === 'image') {
++        } else if (s?.kind === 'image' || s?.kind === 'mermaid') {
+           // A picture keeps its proportions (Shift stretches it).
+           const w = Math.max(8, p[0] - s.x);
+           const h = Math.max(8, p[1] - s.y);
+@@ -1436,12 +1445,96 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+       search.focus();
+       search.select();
+     };
+-    const panelButtons = [libraryToggle, panelToggle(side, t('draw.objects'), '☰'), button(t('draw.searchSymbolsCmd'), searchSymbolsNow, { text: '🔍', title: withKey(t('draw.searchSymbolsCmd'), 'symbols') })];
++    let mermaidDialog: HTMLDialogElement | undefined;
++    let mermaidAbort: AbortController | undefined;
++    const editMermaid = (): void => {
++      if (!options.renderMermaid || mermaidDialog) return;
++      const existing = selected.length === 1 ? shapeById(d, selected[0]!) : undefined;
++      const original = existing?.kind === 'mermaid' ? existing : undefined;
++      const input = h('textarea', { 'aria-label': 'Mermaid source', rows: 10, cols: 60 });
++      input.value = original?.draft ?? original?.source ?? 'flowchart LR\n  A[Start] --> B[Finish]';
++      const message = h('p', { role: 'status' }, 'Render the diagram to insert it.');
++      const close = (): void => { mermaidAbort?.abort(); mermaidAbort = undefined; mermaidDialog?.close(); mermaidDialog?.remove(); mermaidDialog = undefined; };
++      const cancel = button('Cancel Mermaid', close, { text: 'Cancel' });
++      const keep = button('Keep Mermaid draft', () => {
++        if (input.value.length > 100_000) { message.textContent = 'Mermaid source is too large.'; return; }
++        snapshot();
++        if (original) original.draft = input.value;
++        else {
++          const created = { kind: 'mermaid' as const, version: 1 as const, id: newId(d), x: (d.originX ?? 0) + 40, y: (d.originY ?? 0) + 40, w: 240, h: 60, source: '', draft: input.value, preview: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 60"><rect x="0" y="0" width="240" height="60" fill="white" stroke="black"/><text x="12" y="35" font-family="sans-serif" font-size="14">Mermaid draft — no preview</text></svg>' };
++          d.shapes.push(created); selected = [created.id];
++        }
++        close(); render();
++      }, { text: 'Keep draft' });
++      let revision = 0;
++      input.addEventListener('input', () => {
++        revision++;
++        if (mermaidAbort) {
++          mermaidAbort.abort(); mermaidAbort = undefined;
++          submit.disabled = false;
++          message.textContent = 'Source changed. Render again to update the preview.';
++        }
++      });
++      const submit = button('Render Mermaid', () => { void (async () => {
++        const source = input.value;
++        if (source.length > 100_000) { message.textContent = 'Mermaid source is too large.'; return; }
++        const captured = revision;
++        mermaidAbort?.abort();
++        const controller = new AbortController(); mermaidAbort = controller;
++        submit.disabled = true; message.textContent = 'Rendering…';
++        try {
++          const result = await options.renderMermaid!(source, { signal: controller.signal });
++          if (controller.signal.aborted || revision !== captured || !mermaidDialog || finished) return;
++          if (result.status !== 'rendered') { message.textContent = `Mermaid: ${result.status}. The previous preview is unchanged.`; return; }
++          if (!Number.isFinite(result.width) || !Number.isFinite(result.height) || result.width <= 0 || result.height <= 0 || result.width > 10000 || result.height > 10000) throw new Error('Unsupported dimensions');
++          const preview = passiveMermaidSvg(result.svg);
++          snapshot();
++          if (original) { original.source = source; original.preview = preview; delete original.draft; }
++          else {
++            const w = Math.min(result.width, d.width / 2), h = result.height * w / result.width;
++            const created = { kind: 'mermaid' as const, version: 1 as const, id: newId(d), x: (d.originX ?? 0) + 40, y: (d.originY ?? 0) + 40, w, h, source, preview };
++            d.shapes.push(created); selected = [created.id];
++          }
++          close(); render();
++        } catch { if (!controller.signal.aborted && mermaidDialog) message.textContent = 'Unable to render a safe Mermaid preview. The previous preview is unchanged.'; }
++        finally { if (mermaidDialog && mermaidAbort === controller) submit.disabled = false; }
++      })(); }, { text: 'Render and save' });
++      mermaidDialog = h('dialog', { class: 'dialog draw-mermaid-dialog', 'aria-label': 'Mermaid diagram' }, h('h2', {}, 'Mermaid diagram'), input, message, h('div', { class: 'dialog-actions' }, cancel, keep, submit));
++      mermaidDialog.addEventListener('cancel', (event) => { event.preventDefault(); close(); });
++      dialog.append(mermaidDialog); mermaidDialog.showModal(); input.focus();
++    };
++    const mermaidButton = options.renderMermaid ? button('Mermaid diagram', editMermaid, { text: 'Mermaid', title: 'Insert or edit a selected Mermaid diagram' }) : undefined;
++    let imageJob = 0;
++    const imageInput = h('input', { type: 'file', accept: 'image/png,image/jpeg', hidden: true, 'aria-label': t('draw.insertImage') });
++    imageInput.addEventListener('change', () => {
++      const file = imageInput.files?.[0];
++      imageInput.value = '';
++      if (!file) return;
++      const job = ++imageJob;
++      void (async () => {
++        try {
++          const image = await readBitmap(file);
++          if (finished || options.signal?.aborted || job !== imageJob) return;
++          if (toSvg(d).length + image.href.length * 2 + 2048 > 3_900_000) throw new Error('Drawing is too large');
++          const size = fitSize(image.width, image.height, d.width * 0.7, d.height * 0.7);
++          if (!size.w || !size.h) throw new Error('Image is too small');
++          snapshot();
++          const id = newId(d);
++          d.shapes.push({ id, kind: 'image', x: Math.round((d.originX ?? 0) + (d.width - size.w) / 2), y: Math.round((d.originY ?? 0) + (d.height - size.h) / 2), w: size.w, h: size.h, href: image.href, alt: t('draw.picture') });
++          setTool('select'); select([id]);
++        } catch { if (!finished && !options.signal?.aborted && job === imageJob) status.textContent = t('draw.insertImageError'); }
++      })();
++    });
++    const insertImage = button(t('draw.insertImage'), () => imageInput.click(), { text: t('draw.insertImage'), title: t('draw.insertImageTitle') });
++    const panelButtons = [libraryToggle, insertImage, ...(mermaidButton ? [mermaidButton] : []), panelToggle(side, t('draw.objects'), '☰'), button(t('draw.searchSymbolsCmd'), searchSymbolsNow, { text: '🔍', title: withKey(t('draw.searchSymbolsCmd'), 'symbols') })];
+     const actions = h('div', { class: 'dialog-actions' }, button(t('common.cancel'), () => finish(null)), button(t('draw.done'), () => finish(d), { className: 'primary' }));
+     let finished = false;
+     const finish = (value: Drawing | null): void => {
+       if (finished) return;
+       finished = true;
++      imageJob++;
++      mermaidAbort?.abort();
++      mermaidDialog?.remove();
+       document.removeEventListener('selectionchange', selectionChanged);
+       options.signal?.removeEventListener('abort', abort);
+       if (editing) closeText();
+@@ -1691,6 +1784,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+       e.preventDefault();
+       if (!undo.length || (await askConfirm(t('draw.discard')))) finish(null);
+     });
++    dialog.append(imageInput);
+     host.append(dialog);
+     document.addEventListener('selectionchange', selectionChanged);
+     try {
+diff --git a/src/editor/draw/embed-api.ts b/src/editor/draw/embed-api.ts
+index f02d28c..0e1c43f 100644
+--- a/src/editor/draw/embed-api.ts
++++ b/src/editor/draw/embed-api.ts
+@@ -4,6 +4,7 @@
+  */
+ import { t } from '../i18n';
+ import type { EditorStorage } from '../app/storage';
++import type { MermaidRenderer } from './mermaid';
+ import type { Tool } from './editor';
+ import { drawingStatus } from './digest';
+ import { fromInkml, INKML_NS, toInkml } from './inkml';
+@@ -18,6 +19,8 @@ export { drawingStatus, isDrawing };
+ export interface HostDrawOptions {
+   /** Optional host-managed editor preferences and remembered signature storage. */
+   storage?: EditorStorage;
++  /** Optional isolated local renderer supplied by the host. */
++  renderMermaid?: MermaidRenderer;
+   /** Expand the canvas in every direction while preserving ink coordinates. */
+   expandable?: boolean;
+   /** Minimum canvas dimensions for coordinate-preserving ink. */
+@@ -109,7 +112,7 @@ async function editModel(host: HTMLElement, initial: Drawing | undefined, ink: b
+   // EMBED-026: ink opens with the sketch bar, as it opens with the freehand tool, unless told otherwise.
+   const sketch = options.sketch ?? ink;
+   const { editDrawing: openEditor } = await import('./editor');
+-  return openEditor(host, initial, { ...(tool ? { tool } : {}), ...(full !== undefined ? { full } : {}), ...(title !== undefined ? { title } : {}), ...(sketch ? { sketch } : {}), ...(options.signal ? { signal: options.signal } : {}), ...(options.expandable ? { expandable: true } : {}), ...(options.gridSpacing !== undefined ? { gridSpacing: options.gridSpacing } : {}), ...(options.gridVisible !== undefined ? { gridVisible: options.gridVisible } : {}), ...(options.storage ? { storage: options.storage } : {}) });
++  return openEditor(host, initial, { ...(tool ? { tool } : {}), ...(full !== undefined ? { full } : {}), ...(title !== undefined ? { title } : {}), ...(sketch ? { sketch } : {}), ...(options.signal ? { signal: options.signal } : {}), ...(options.expandable ? { expandable: true } : {}), ...(options.gridSpacing !== undefined ? { gridSpacing: options.gridSpacing } : {}), ...(options.gridVisible !== undefined ? { gridVisible: options.gridVisible } : {}), ...(options.storage ? { storage: options.storage } : {}), ...(options.renderMermaid ? { renderMermaid: options.renderMermaid } : {}) });
+ }
+ 
+ /**
+diff --git a/src/editor/draw/image-import.ts b/src/editor/draw/image-import.ts
+new file mode 100644
+index 0000000..0869743
+--- /dev/null
++++ b/src/editor/draw/image-import.ts
+@@ -0,0 +1,51 @@
++/** Inspect dimensions before decoding to bound memory use for compressed bitmaps. */
++function dimensions(bytes: Uint8Array, png: boolean): [number, number] {
++  const u16 = (at: number): number => (bytes[at]! << 8) | bytes[at + 1]!;
++  if (png) {
++    if (bytes.length < 24 || bytes[8] !== 0 || bytes[9] !== 0 || bytes[10] !== 0 || bytes[11] !== 13 || String.fromCharCode(...bytes.subarray(12, 16)) !== 'IHDR') throw new Error('Invalid PNG');
++    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
++    return [view.getUint32(16), view.getUint32(20)];
++  }
++  let at = 2;
++  while (at + 3 < bytes.length) {
++    if (bytes[at++] !== 0xff) throw new Error('Invalid JPEG');
++    while (bytes[at] === 0xff) at++;
++    const marker = bytes[at++];
++    if (marker === undefined || marker === 0xda || marker === 0xd9) break;
++    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) continue;
++    if (at + 2 > bytes.length) break;
++    const length = u16(at);
++    if (length < 2 || at + length > bytes.length) throw new Error('Invalid JPEG segment');
++    if (((marker >= 0xc0 && marker <= 0xc3) || (marker >= 0xc5 && marker <= 0xc7) || (marker >= 0xc9 && marker <= 0xcb) || (marker >= 0xcd && marker <= 0xcf)) && length >= 8) return [u16(at + 5), u16(at + 3)];
++    at += length;
++  }
++  throw new Error('JPEG dimensions not found');
++}
++function validDimensions(width: number, height: number): boolean {
++  return width > 0 && height > 0 && width <= 8192 && height <= 8192 && width * height <= 16_000_000;
++}
++
++/** Read a user-selected bitmap without external requests. The result is self-contained. */
++export async function readBitmap(file: File): Promise<{ href: string; width: number; height: number }> {
++  if (file.size < 8 || file.size > 1_000_000) throw new Error('Unsupported image size');
++  const bytes = new Uint8Array(await file.arrayBuffer());
++  if (bytes.length !== file.size) throw new Error('Incomplete image');
++  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((v, i) => bytes[i] === v);
++  const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
++  if (!png && !jpeg) throw new Error('Unsupported image format');
++  const [encodedWidth, encodedHeight] = dimensions(bytes, png);
++  if (!validDimensions(encodedWidth, encodedHeight)) throw new Error('Unsupported image dimensions');
++  let encoded = '';
++  for (let i = 0; i < bytes.length; i += 0x8000) encoded += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
++  const href = `data:image/${png ? 'png' : 'jpeg'};base64,${btoa(encoded)}`;
++  const image = new Image();
++  await new Promise<void>((resolve, reject) => {
++    image.onload = () => resolve();
++    image.onerror = () => reject(new Error('Invalid image'));
++    image.src = href;
++  });
++  const { naturalWidth: width, naturalHeight: height } = image;
++  image.onload = null; image.onerror = null;
++  if (!validDimensions(width, height)) throw new Error('Unsupported image dimensions');
++  return { href, width, height };
++}
+diff --git a/src/editor/draw/mermaid.ts b/src/editor/draw/mermaid.ts
+new file mode 100644
+index 0000000..0e76867
+--- /dev/null
++++ b/src/editor/draw/mermaid.ts
+@@ -0,0 +1,60 @@
++/** A host-provided Mermaid renderer must not access the network, vault, or filesystem. */
++export type MermaidRenderResult =
++  | { status: 'rendered'; svg: string; width: number; height: number }
++  | { status: 'invalid' | 'unsupported' | 'cancelled' | 'unavailable' };
++export type MermaidRenderer = (source: string, options?: { signal?: AbortSignal }) => Promise<MermaidRenderResult>;
++
++const SVG_NS = 'http://www.w3.org/2000/svg';
++const tags = new Set(['svg', 'g', 'defs', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'title', 'desc', 'marker', 'clippath', 'lineargradient', 'radialgradient', 'stop', 'use']);
++const attributes = new Set(['id', 'class', 'viewbox', 'preserveaspectratio', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height', 'd', 'points', 'transform', 'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'stroke-dashoffset', 'opacity', 'font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor', 'dominant-baseline', 'alignment-baseline', 'dx', 'dy', 'offset', 'stop-color', 'stop-opacity', 'gradientunits', 'gradienttransform', 'markerunits', 'markerwidth', 'markerheight', 'refx', 'refy', 'orient', 'marker-start', 'marker-mid', 'marker-end', 'clip-path', 'href', 'role', 'aria-label', 'aria-hidden']);
++
++/** Validate an inert standalone SVG before it reaches any live DOM. */
++export function passiveMermaidSvg(source: string): string {
++  if (!source || source.length > 1_000_000 || /<!|<\?/i.test(source)) throw new Error('Unsupported Mermaid SVG');
++  const doc = new DOMParser().parseFromString(source, 'image/svg+xml');
++  const root = doc.documentElement;
++  if (root.localName !== 'svg' || root.namespaceURI !== SVG_NS || doc.querySelector('parsererror')) throw new Error('Invalid Mermaid SVG');
++  const viewBox = (root.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number);
++  if (viewBox.length !== 4 || !viewBox.every(Number.isFinite) || viewBox[2]! <= 0 || viewBox[3]! <= 0) throw new Error('Unsupported Mermaid SVG viewBox');
++  const seen = new Set<string>();
++  const references = new Set<string>();
++  for (const el of [root, ...root.querySelectorAll('*')]) {
++    if (el.namespaceURI !== SVG_NS || !tags.has(el.localName.toLowerCase())) throw new Error('Unsupported Mermaid SVG element');
++    for (const attr of Array.from(el.attributes)) {
++      if (attr.name === 'xmlns' && el === root && attr.value === SVG_NS) continue;
++      if (attr.namespaceURI && attr.namespaceURI !== 'http://www.w3.org/1999/xlink') throw new Error('Unsupported Mermaid SVG attribute');
++      const name = attr.localName.toLowerCase(), value = attr.value.trim();
++      if (!attributes.has(name) || /[\\\u0000-\u001f]|javascript:|@import|expression\s*\(/i.test(value)) throw new Error('Unsupported Mermaid SVG attribute');
++      if (name === 'font-family' && !/^(?:sans-serif|serif|monospace)$/i.test(value)) throw new Error('Unsupported Mermaid SVG font');
++      if (name === 'class') { el.removeAttributeNode(attr); continue; }
++      if (name === 'id') {
++        if (!/^[\w.-]+$/.test(value) || seen.has(value)) throw new Error('Invalid Mermaid SVG id');
++        seen.add(value);
++      }
++      if (name === 'href' && !/^#[\w.-]+$/.test(value)) throw new Error('External Mermaid SVG reference');
++      if (name === 'href') references.add(value.slice(1));
++      const remaining = value.replace(/url\(\s*['"]?#([\w.-]+)['"]?\s*\)/gi, (_match, ref: string) => { references.add(ref); return ''; });
++      if (/url\s*\(/i.test(remaining)) throw new Error('External Mermaid SVG reference');
++    }
++  }
++  if ([...references].some(ref => !seen.has(ref))) throw new Error('Missing Mermaid SVG reference');
++  return new XMLSerializer().serializeToString(root);
++}
++
++/** Isolate internal references between independently rendered objects. */
++export function scopedMermaidSvg(source: string, id: string, x: number, y: number, width: number, height: number): string {
++  const doc = new DOMParser().parseFromString(passiveMermaidSvg(source), 'image/svg+xml');
++  const root = doc.documentElement;
++  const prefix = `inkcommons-${Array.from(id).map(c => c.codePointAt(0)!.toString(16)).join('-')}-`;
++  for (const el of [root, ...root.querySelectorAll('*')]) {
++    for (const attr of Array.from(el.attributes)) {
++      if (attr.localName === 'id') attr.value = prefix + attr.value;
++      else if (attr.localName === 'href' && attr.value.startsWith('#')) attr.value = '#' + prefix + attr.value.slice(1);
++      else attr.value = attr.value.replace(/url\(\s*(['"]?)#([\w.-]+)\1\s*\)/gi, (_all, _quote, ref: string) => `url(#${prefix}${ref})`);
++    }
++  }
++  root.setAttribute('x', String(x)); root.setAttribute('y', String(y));
++  root.setAttribute('width', String(width)); root.setAttribute('height', String(height));
++  root.setAttribute('data-id', id);
++  return new XMLSerializer().serializeToString(root);
++}
+diff --git a/src/editor/draw/model.ts b/src/editor/draw/model.ts
+index 3128837..e8dd215 100644
+--- a/src/editor/draw/model.ts
++++ b/src/editor/draw/model.ts
+@@ -65,10 +65,12 @@ export interface SymbolShape extends Style { id: string; kind: 'symbol'; sym: st
+ export interface PathShape extends Style { id: string; kind: 'path'; d: string; dx?: number; dy?: number }
+ /** PDF-021: a picture (a signature…), a data URL, stretched over its box. */
+ export interface ImageShape { id: string; kind: 'image'; x: number; y: number; w: number; h: number; href: string; alt?: string; opacity?: number }
++/** A Mermaid source and its last validated passive SVG preview. */
++export interface MermaidShape { id: string; kind: 'mermaid'; version: 1; x: number; y: number; w: number; h: number; source: string; preview: string; draft?: string }
+ /** SVG markup kept as it was (groups, transforms, pictures…), moved as a whole. */
+ export interface RawShape { id: string; kind: 'raw'; markup: string; dx?: number; dy?: number }
+ 
+-export type Shape = RectShape | EllipseShape | LineShape | FreeShape | TextShape | SymbolShape | PathShape | RawShape | ImageShape;
++export type Shape = RectShape | EllipseShape | LineShape | FreeShape | TextShape | SymbolShape | PathShape | RawShape | ImageShape | MermaidShape;
+ 
+ export interface Drawing {
+   width: number;
+@@ -131,6 +133,7 @@ export function bbox(s: Shape): [number, number, number, number] | undefined {
+     case 'rect':
+     case 'ellipse':
+     case 'image':
++    case 'mermaid':
+       return [s.x, s.y, s.x + s.w, s.y + s.h];
+     case 'line':
+     case 'free': {
+diff --git a/src/editor/draw/svg.ts b/src/editor/draw/svg.ts
+index a8c1631..c03577c 100644
+--- a/src/editor/draw/svg.ts
++++ b/src/editor/draw/svg.ts
+@@ -5,6 +5,7 @@
+ import { bbox, junctions, type Drawing, type LineShape, type Pt, type Shape, type Style, type SymbolShape, type TextShape } from './model';
+ import { digestOf, DIGEST_ID } from './digest';
+ import { inkElement } from './inkml';
++import { scopedMermaidSvg } from './mermaid';
+ import { outlinePath } from './pressure';
+ import { lineGap, lineSizes, runLines, runsOf } from './rich';
+ import { symbolDef } from './symbols';
+@@ -152,6 +153,9 @@ export function shapeSvg(s: Shape): string {
+       return symbolSvg(s);
+     case 'path':
+       return `<path${id} d="${esc(s.d)}"${styleAttrs(s)}${s.dx || s.dy ? ` transform="translate(${n(s.dx ?? 0)} ${n(s.dy ?? 0)})"` : ''}/>`;
++    case 'mermaid':
++      if (s.version !== 1 || typeof s.id !== 'string' || !s.id || s.id.length > 256 || typeof s.source !== 'string' || s.source.length > 100_000 || (s.draft !== undefined && (typeof s.draft !== 'string' || s.draft.length > 100_000)) || typeof s.preview !== 'string' || ![s.x, s.y, s.w, s.h].every(Number.isFinite) || s.w <= 0 || s.h <= 0) throw new Error('Unsupported Mermaid object');
++      return scopedMermaidSvg(s.preview, s.id, s.x, s.y, s.w, s.h);
+     case 'image':
+       return `<image${id} x="${n(s.x)}" y="${n(s.y)}" width="${n(s.w)}" height="${n(s.h)}" href="${esc(s.href)}" preserveAspectRatio="none"${s.opacity !== undefined && s.opacity < 1 ? ` opacity="${n(s.opacity)}"` : ''}${s.alt ? ` aria-label="${esc(s.alt)}"` : ''}/>`;
+     case 'raw':
+diff --git a/src/editor/i18n/en.ts b/src/editor/i18n/en.ts
+index 8753f0c..c041d7e 100644
+--- a/src/editor/i18n/en.ts
++++ b/src/editor/i18n/en.ts
+@@ -3232,6 +3232,9 @@ export const en = {
+   'draw.changedOpen': 'Open',
+   'draw.exportInk': 'Download the ink (InkML)',
+   'draw.exportInkTitle': 'The freehand strokes, with the pressure, time and tilt of the pen, in the standard InkML format',
++  'draw.insertImage': 'Insert image',
++  'draw.insertImageTitle': 'Choose a local PNG or JPEG image (up to 1 MB)',
++  'draw.insertImageError': 'Could not insert image. Choose a valid PNG or JPEG under 1 MB.',
+   'draw.picture': 'Picture',
+   'draw.textPrompt': 'Text:',
+   'draw.delete': 'Delete',
+diff --git a/src/editor/i18n/fr.ts b/src/editor/i18n/fr.ts
+index 68f6b9c..890c190 100644
+--- a/src/editor/i18n/fr.ts
++++ b/src/editor/i18n/fr.ts
+@@ -3234,6 +3234,9 @@ export const fr: Record<MessageKey, string> = {
+   'draw.changedOpen': 'Ouvrir',
+   'draw.exportInk': 'Télécharger l’encre (InkML)',
+   'draw.exportInkTitle': 'Les traits à main levée, avec la pression, le temps et l’inclinaison du stylet, au format standard InkML',
++  'draw.insertImage': 'Insérer une image',
++  'draw.insertImageTitle': 'Choisir une image PNG ou JPEG locale (1 Mo maximum)',
++  'draw.insertImageError': 'Impossible d’insérer l’image. Choisissez un PNG ou JPEG valide de moins de 1 Mo.',
+   'draw.picture': 'Image',
+   'draw.textPrompt': 'Texte :',
+   'draw.delete': 'Supprimer',
+diff --git a/src/editor/i18n/zh.ts b/src/editor/i18n/zh.ts
+index 26e14c2..9e7f0c7 100644
+--- a/src/editor/i18n/zh.ts
++++ b/src/editor/i18n/zh.ts
+@@ -3234,6 +3234,9 @@ export const zh: Record<MessageKey, string> = {
+   'draw.changedOpen': '打开',
+   'draw.exportInk': '下载墨迹（InkML）',
+   'draw.exportInkTitle': '手绘笔画，包括触控笔的压力、时间和倾斜，采用标准 InkML 格式',
++  'draw.insertImage': '插入图片',
++  'draw.insertImageTitle': '选择本地 PNG 或 JPEG 图片（最大 1 MB）',
++  'draw.insertImageError': '无法插入图片。请选择小于 1 MB 的有效 PNG 或 JPEG。',
+   'draw.picture': '图片',
+   'draw.textPrompt': '文本：',
+   'draw.delete': '删除',
+diff --git a/src/editor/index.ts b/src/editor/index.ts
+index e1632cb..3ccc8a0 100644
+--- a/src/editor/index.ts
++++ b/src/editor/index.ts
+@@ -7,3 +7,6 @@ export { emptyDrawing } from './draw/model';
+ export type { Drawing, FreeShape, Shape } from './draw/model';
+ 
+ export type { EditorStorage } from './app/storage';
++
++export { passiveMermaidSvg } from './draw/mermaid';
++export type { MermaidRenderer, MermaidRenderResult } from './draw/mermaid';

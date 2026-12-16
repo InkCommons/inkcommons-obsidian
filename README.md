@@ -4,6 +4,21 @@ Create handwritten sketches in an Obsidian note with a pen, mouse, or touch. Req
 
 [InkCommons website](https://inkcommons.github.io/) · [InkCommons for Obsidian](https://inkcommons.github.io/obsidian/) · [Obsidian Community listing](https://community.obsidian.md/plugins/inkcommons)
 
+## 0.6.0-beta.1 · Experimental build
+
+Test the complete experimental build in a separate vault. This is a pre-release for desktop testing. The stable channel remains on 0.5.7.
+
+1. Extract the [field notebook](https://github.com/InkCommons/inkcommons-example-vault/releases/download/field-notebook-1/InkCommons-Field-Notebook.zip) and open it as a new vault.
+2. Install and enable BRAT. Choose **Add beta plugin**, enter `InkCommons/inkcommons-obsidian` and select **0.6.0-beta.1** in the version picker. Enable InkCommons.
+3. Create a note in Live Preview. Run **InkCommons: Toggle cursive typing in Live Preview** and type a sentence. Configure style, writing speed, accents, dots, t bars and the pen cursor in Settings → InkCommons. The text remains ordinary Markdown.
+4. Open **03 LED indicator** in Reading view and click the pencil. Expand **More tools**, use Select to pick the diagram, then click **Mermaid**. Try **Insert image** with a local PNG or JPEG and annotate it.
+
+[Watch the demo](https://inkcommons.github.io/obsidian/#demo) · [Report an issue](https://github.com/InkCommons/inkcommons-obsidian/issues)
+
+The demo replays six prerecorded greetings. Live typing uses five Latin handwriting styles. Unsupported text stays in the editor's regular font. Mermaid supports a limited set of flowcharts and runs in an isolated local frame. Composite SVG drawings have static previews. Keep originals when testing. The build was exercised on Linux. Windows validation is pending.
+
+The bundled PWO diagram renderer includes AGPL-3.0-or-later components. Source, license texts and build instructions are included in this tag. The upstream Mermaid library uses the MIT license.
+
 ## See it in action
 
 Draw with pressure-sensitive strokes, then replay how they were made:
@@ -53,7 +68,7 @@ InkCommons can edit drawings in these forms when their contents can be rewritten
 
 ## Development
 
-Node.js 22 or later is required. Run `npm ci`, `npm test`, and `npm run build`. The build creates `main.js` in the project directory. Install `main.js`, `manifest.json`, and `styles.css` as above. The MIT license is in [LICENSE](LICENSE).
+Node.js 22 or later is required. Run `npm ci`, `npm test`, and `npm run build`. The build creates `main.js` in the project directory. Install `main.js`, `manifest.json`, and `styles.css` as above. InkCommons code is covered by [LICENSE](LICENSE). See [preview build notes](docs/mermaid-development.md) for the separate diagram renderer, its license and the source build.
 
 ## Flatten timing
 

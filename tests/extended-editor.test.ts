@@ -1,0 +1,24 @@
+// @vitest-environment jsdom
+import { beforeAll, expect, it, vi } from 'vitest';
+import { emptyDrawing, toInkml } from '@inkcommons/core/editor/host';
+
+vi.mock('@inkcommons/core/editor/host', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@inkcommons/core/editor/host')>(),
+  editDrawing: vi.fn(async () => null),
+}));
+
+beforeAll(() => {
+  HTMLElement.prototype.createDiv = function(this: HTMLElement, cls?: string) {
+    const el = document.createElement('div'); if (cls) el.className = cls; this.append(el); return el;
+  } as typeof HTMLElement.prototype.createDiv;
+});
+
+it('passes the optional Mermaid capability through to the shared editor', async () => {
+  const { openExtendedEditor } = await import('../src/extended-editor');
+  const { editDrawing } = await import('@inkcommons/core/editor/host');
+  const renderer = vi.fn(async () => ({ status: 'unavailable' } as const));
+  const source = toInkml(emptyDrawing(1200, 800));
+  expect(await openExtendedEditor(source, undefined, undefined, undefined, { renderMermaid: renderer })).toEqual({ status: 'cancelled' });
+  expect(vi.mocked(editDrawing).mock.calls.at(-1)?.[2]?.renderMermaid).toBe(renderer);
+  expect(document.querySelector('.inkcommons-editor-host')).toBeNull();
+});

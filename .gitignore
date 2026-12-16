@@ -25,3 +25,10 @@
 !/.github/
 !/.github/workflows/
 !/.github/workflows/**
+!/vendor/
+!/vendor/mermaid/
+!/vendor/mermaid/**
+/vendor/mermaid/renderer.html
+!/vendor/core.patch
+!/prepare-preview.mjs
+!/.gitattributes

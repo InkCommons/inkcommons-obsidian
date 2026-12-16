@@ -5,6 +5,7 @@ on:
   push:
     tags:
       - '[0-9]+.[0-9]+.[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+'
 
 permissions:
   contents: write
@@ -44,4 +45,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
-        run: gh release create "$RELEASE_TAG" main.js styles.css manifest.json --title "$RELEASE_TAG" --generate-notes
+        run: |
+          if [[ "$RELEASE_TAG" == *-beta.* ]]; then
+            gh release create "$RELEASE_TAG" main.js styles.css manifest.json --verify-tag --title "$RELEASE_TAG" --prerelease --latest=false --notes-file docs/beta.md
+          else
+            gh release create "$RELEASE_TAG" main.js styles.css manifest.json --verify-tag --title "$RELEASE_TAG" --generate-notes
+          fi
