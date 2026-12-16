@@ -16,13 +16,11 @@ The animation uses the plugin's replay renderer; the playback bar is illustrativ
 
 The editor shown above is running in a browser. Download the [example vault](https://github.com/InkCommons/inkcommons-obsidian/releases/latest/download/inkcommons-example-vault.zip) to try the same sketch in Obsidian. Open the extracted vault and enable InkCommons in **Settings → Community plugins**.
 
-To add the sketch to an existing vault, copy [pressure-demo.inkml](docs/example-vault/pressure-demo.inkml) to your vault and insert a block containing its vault-relative path:
+To add the sketch to an existing vault, copy [pressure-demo.inkml](docs/example-vault/pressure-demo.inkml) to your vault and insert a link to it:
 
-````markdown
-```inkcommons
-pressure-demo.inkml
+```markdown
+[Pressure demo](pressure-demo.inkml)
 ```
-````
 
 ## Install
 
