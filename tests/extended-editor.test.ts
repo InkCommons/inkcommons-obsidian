@@ -11,6 +11,7 @@ beforeAll(() => {
   HTMLElement.prototype.createDiv = function(this: HTMLElement, cls?: string) {
     const el = document.createElement('div'); if (cls) el.className = cls; this.append(el); return el;
   } as typeof HTMLElement.prototype.createDiv;
+  (globalThis as { activeDocument?: Document }).activeDocument = document;
 });
 
 it('passes the optional Mermaid capability through to the shared editor', async () => {

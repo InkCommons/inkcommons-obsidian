@@ -1,11 +1,11 @@
 import { cursiveExtension } from './cursive-extension';
 import { typingOptions, type TypingOptions } from './cursive/typing.js';
-import { App, Component, Editor, MarkdownRenderChild, MarkdownView, type MarkdownPostProcessorContext, Menu, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder, editorInfoField, setIcon } from 'obsidian';
+import { App, Component, Editor, MarkdownRenderChild, MarkdownView, type MarkdownPostProcessorContext, Menu, Modal, Notice, Plugin, TFile, TFolder, editorInfoField, setIcon } from 'obsidian';
 import { emptyDrawing, newId, type Drawing, type FreeShape } from '@inkcommons/core';
 import { parseOwned, serialize } from './sketch';
 import { ReplayControls } from './replay-controls';
 import { removeSketchBlock } from './empty-sketch';
-import { DEFAULT_SETTINGS, resolveSketchFolder, type InkSettings, type FolderMode, type FlattenMode } from './storage';
+import { DEFAULT_SETTINGS, resolveSketchFolder, type InkSettings } from './storage';
 import { createSketchActions } from './sketch-actions';
 import { flattenTiming, insertSketchCopy, replaceSketchPath } from './flatten';
 import { openExtendedEditor, drawingFormat, drawingSvg, drawingStatus, flattenComposite } from './extended-editor';
@@ -18,6 +18,7 @@ import type { EditorStorage } from '@inkcommons/core/editor/host';
 import { replaceInlineInkml } from './inline-ink';
 import { createInkLivePreview, type LiveInkReference } from './live-preview';
 import { removeLinkAt } from './link-removal';
+import { InkSettingsTab } from './settings-tab';
 
 
 class SketchModal extends Modal {
@@ -684,95 +685,3 @@ export default class InkCommonsPlugin extends Plugin {
   }
 }
 
-class InkSettingsTab extends PluginSettingTab {
-  constructor(app: App, private plugin: InkCommonsPlugin) { super(app, plugin); }
-  display(): void {
-    const { containerEl } = this; containerEl.empty();
-    const typing = this.plugin.settings.typing;
-    new Setting(containerEl).setName('Cursive typing').setHeading();
-    new Setting(containerEl).setName('Show cursive in Live Preview')
-      .setDesc('Display typed words as local pen strokes. The note stays editable Markdown.')
-      .addToggle(t => t.setValue(typing.enabled).onChange(v => this.plugin.setTyping({ enabled: v })));
-    for (const [key, name] of [
-      ['paragraphs', 'Cursive paragraphs'], ['lists', 'Cursive list items'],
-      ['tasks', 'Cursive tasks'], ['quotes', 'Cursive block quotes'],
-      ['headings', 'Cursive headings'], ['tables', 'Cursive tables'],
-      ['callouts', 'Cursive callouts'], ['footnotes', 'Cursive footnotes'],
-    ] as const) {
-      new Setting(containerEl).setName(name)
-        .addToggle(t => t.setValue(typing.elements[key]).onChange(value => this.plugin.setTyping({
-          elements: { ...this.plugin.settings.typing.elements, [key]: value },
-        })));
-    }
-    new Setting(containerEl).setName('Cursive links')
-      .setDesc('Handwrite visible link labels in Live Preview. Keep URLs and Markdown syntax in the regular font.')
-      .addToggle(t => t.setValue(typing.links).onChange(v => this.plugin.setTyping({ links: v })));
-    new Setting(containerEl).setName('Animate new letters').setDesc('Respects the system reduced motion setting.')
-      .addToggle(t => t.setValue(typing.animate).onChange(v => this.plugin.setTyping({ animate: v })));
-    new Setting(containerEl).setName('Writing style').addDropdown(d => d.addOptions({
-      everyday: 'Everyday', connected: 'Connected', anglaise: 'Anglaise', ronde: 'Ronde', manuscript: 'Manuscript',
-    }).setValue(typing.hand).onChange(v => this.plugin.setTyping({ hand: typingOptions({ hand: v }).hand })));
-    new Setting(containerEl).setName('Ornate capitals')
-      .setDesc('Choose where to add flourishes. By default, the C in ChatGPT can be ornate while GPT stays plain.')
-      .addDropdown(d => d.addOptions({
-        sentence: 'Sentence starts', word: 'Word starts', always: 'Always', never: 'Never',
-      }).setValue(typing.ornateCapitals).onChange(v => this.plugin.setTyping({
-        ornateCapitals: typingOptions({ ornateCapitals: v }).ornateCapitals,
-      })));
-    new Setting(containerEl).setName('Pen cursor')
-      .setDesc('Show a pen at the insertion point. It follows animated strokes and tilts toward the writing hand.')
-      .addToggle(t => t.setValue(typing.pen).onChange(v => this.plugin.setTyping({ pen: v })));
-    new Setting(containerEl).setName('Left-handed writing')
-      .addToggle(t => t.setValue(typing.left).onChange(v => this.plugin.setTyping({ left: v })));
-    for (const [key, name] of [
-      ['accents', 'Accents and cedillas'], ['dots', 'Dots on i and j'], ['tBars', 'Lowercase t bars'],
-    ] as const) {
-      new Setting(containerEl).setName(name).addDropdown(d => d.addOptions({
-        letter: 'After the letter', lift: 'At the next lift', word: 'At the end of the word',
-      }).setValue(typing[key]).onChange(v => this.plugin.setTyping({ [key]: v })));
-    }
-    new Setting(containerEl).setName('Writing speed').addSlider(s => s.setLimits(0.25, 4, 0.25)
-      .setValue(typing.speed).setDynamicTooltip().onChange(v => this.plugin.setTyping({ speed: v })));
-    new Setting(containerEl).setName('Drawings').setHeading();
-    new Setting(containerEl).setName('Show sketch filenames').setDesc('Display standalone filename links above their drawing. Links with custom text or surrounding text stay visible.').addToggle(toggle => toggle
-      .setValue(this.plugin.settings.showFilename)
-      .onChange(async value => { this.plugin.setShowFilename(value); await this.plugin.persistSettings(); }));
-    new Setting(containerEl).setName('Crop ink previews').setDesc('Fit handwritten ink in notes to its strokes. This does not change the stored drawing.').addToggle(toggle => toggle
-      .setValue(this.plugin.settings.cropPreview)
-      .onChange(async value => { this.plugin.settings.cropPreview = value; await this.plugin.persistSettings(); }));
-    new Setting(containerEl).setName('Preview margin').setDesc('Space around cropped ink, in drawing units (0–200).').addText(text => {
-      text.inputEl.type = 'number'; text.inputEl.min = '0'; text.inputEl.max = '200'; text.inputEl.step = '1';
-      text.setValue(String(this.plugin.settings.cropPadding)).onChange(async value => {
-        const n = Number(value); if (!Number.isFinite(n) || n < 0 || n > 200) return;
-        this.plugin.settings.cropPadding = n; await this.plugin.persistSettings();
-      });
-    });
-    new Setting(containerEl).setName('Show drawing grid').setDesc('Display the grid when opening the drawing editor.').addToggle(toggle => toggle
-      .setValue(this.plugin.settings.gridVisible)
-      .onChange(async value => { this.plugin.settings.gridVisible = value; await this.plugin.persistSettings(); }));
-    new Setting(containerEl).setName('Grid spacing (mm)').setDesc('Default 5 mm, using 96 CSS pixels per inch. Physical screen size varies.').addText(text => {
-      text.inputEl.type = 'number'; text.inputEl.min = '1'; text.inputEl.max = '100'; text.inputEl.step = '0.5';
-      text.setValue(String(this.plugin.settings.gridStepMm)).onChange(async value => {
-        const n = Number(value); if (!Number.isFinite(n) || n < 1 || n > 100) return;
-        this.plugin.settings.gridStepMm = n; await this.plugin.persistSettings();
-      });
-    });
-    new Setting(containerEl).setName('Flatten timing').setDesc('Choose whether to ask, save an untimed copy, or replace the original sketch.').addDropdown(dropdown => dropdown
-      .addOption('ask', 'Ask each time').addOption('copy', 'Create a copy').addOption('overwrite', 'Replace original')
-      .setValue(this.plugin.settings.flattenMode)
-      .onChange(async value => { this.plugin.settings.flattenMode = value as FlattenMode; await this.plugin.persistSettings(); }));
-    new Setting(containerEl).setName('Sketch storage').setDesc('Choose where new InkML files are saved. Existing sketches stay where they are.').addDropdown(dropdown => dropdown
-      .addOption('obsidian', 'Obsidian attachment location')
-      .addOption('fixed', 'Specific vault folder')
-      .addOption('relative', 'Folder relative to the note')
-      .setValue(this.plugin.settings.folderMode)
-      .onChange(async value => { this.plugin.settings.folderMode = value as FolderMode; await this.plugin.persistSettings(); this.display(); }));
-    if (this.plugin.settings.folderMode !== 'obsidian') {
-      const fixed = this.plugin.settings.folderMode === 'fixed';
-      new Setting(containerEl).setName(fixed ? 'Vault folder' : 'Relative folder')
-        .setDesc(fixed ? 'Path from the vault root. Leave empty for the vault root.' : 'Subfolder of the note’s folder. Leave empty to store beside the note.')
-        .addText(text => text.setPlaceholder('InkCommons').setValue(fixed ? this.plugin.settings.fixedFolder : this.plugin.settings.relativeFolder)
-          .onChange(async value => { if (fixed) this.plugin.settings.fixedFolder = value; else this.plugin.settings.relativeFolder = value; await this.plugin.persistSettings(); }));
-    }
-  }
-}

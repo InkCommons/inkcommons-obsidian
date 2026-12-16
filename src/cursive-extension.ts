@@ -4,6 +4,8 @@ import { editorInfoField, editorLivePreviewField } from 'obsidian';
 import { livePreviewSelector, mountCursiveTyping, type TypingLayer, type TypingOptions, type WordMetric } from './cursive/typing.js';
 
 const setSpacing = StateEffect.define<DecorationSet>();
+/** The letter-spacing style of a word mark. Decoration specs are untyped. */
+const spacingOf = (mark: Decoration): unknown => (mark.spec as { attributes?: { style?: unknown } }).attributes?.style;
 
 export function cursiveExtension(settings: () => TypingOptions, unavailable: () => void) {
   const editors = new Set<CursiveView>();
@@ -39,7 +41,7 @@ export function cursiveExtension(settings: () => TypingOptions, unavailable: () 
       if (this.spacing.size === next.size) {
         const a = this.spacing.iter(), b = next.iter();
         while (a.value && b.value && a.from === b.from && a.to === b.to &&
-          a.value.spec.attributes.style === b.value.spec.attributes.style) {
+          spacingOf(a.value) === spacingOf(b.value)) {
           a.next();
           b.next();
         }

@@ -17,11 +17,11 @@ export async function openExtendedEditor(source: string, signal?: AbortSignal, g
   if (format === 'svg') requireSafeSvg(source);
   if ((format === 'inkml' && toInkml(fromInkml(source, { preserveCoordinates: true, minWidth: 1200, minHeight: 800 })) !== source) ||
       (format === 'svg' && toSvg(fromSvg(source)) !== source) || !format) throw new Error('This drawing cannot safely be edited.');
-  const mount = document.body.createDiv('inkcommons-editor-host');
+  const mount = activeDocument.body.createDiv('inkcommons-editor-host');
   const host = mount.createDiv();
   try {
-    const text = await editDrawing(host, source, { tool: 'free', sketch: true, full: true, ink: 'full', signal, expandable: true, minWidth: 1200, minHeight: 800, gridVisible: grid?.visible, gridSpacing: grid?.spacing, storage, renderMermaid: capabilities?.renderMermaid });
-    if (text === null) return { status: 'cancelled' };
+    const text: unknown = await editDrawing(host, source, { tool: 'free', sketch: true, full: true, ink: 'full', signal, expandable: true, minWidth: 1200, minHeight: 800, gridVisible: grid?.visible, gridSpacing: grid?.spacing, storage, renderMermaid: capabilities?.renderMermaid });
+    if (typeof text !== 'string') return { status: 'cancelled' };
     if (text === source) return { status: 'unchanged' };
     if (drawingContent(text) === 'empty') return { status: drawingContent(source) === 'empty' ? 'unchanged' : 'emptied' };
     return { status: 'saved', text };

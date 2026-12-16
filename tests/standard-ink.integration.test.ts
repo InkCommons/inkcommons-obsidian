@@ -23,7 +23,9 @@ vi.mock('obsidian', async () => {
   class PluginSettingTab {
     containerEl = document.createElement('div');
     toggles = new Map<string, { value: boolean; change: (value: boolean) => Promise<void> }>();
+    refreshed = 0;
     constructor() { (this.containerEl as any).toggles = this.toggles; }
+    refreshDomState() { this.refreshed++; }
   }
   class Setting {
     name = '';
@@ -101,6 +103,31 @@ it('migrates old cursive settings and saves independent content choices from the
   await reopened.onload();
   expect(reopened.settings.typing).toEqual(saved.typing);
   reopened.onunload();
+});
+
+it('exposes every setting to the declarative settings API and validates changes', async () => {
+  const { default: Plugin } = await import('../src/main');
+  const plugin = new Plugin({} as any, {} as any) as any;
+  await plugin.onload();
+  const tab = plugin.tab;
+  const keys: string[] = [];
+  const visit = (items: any[]) => { for (const item of items) { if (item.control) keys.push(item.control.key); if (item.items) visit(item.items); } };
+  visit(tab.getSettingDefinitions());
+  expect(keys).toContain('typing.elements.headings');
+  for (const key of keys) expect(tab.getControlValue(key), key).not.toBeUndefined();
+  await tab.setControlValue('typing.elements.headings', false);
+  await tab.setControlValue('typing.speed', 2);
+  await tab.setControlValue('cropPadding', 500);
+  await tab.setControlValue('folderMode', 'fixed');
+  await tab.setControlValue('flattenMode', 'nonsense');
+  const saved = plugin.saved.at(-1);
+  expect(saved.typing.elements.headings).toBe(false);
+  expect(saved.typing.speed).toBe(2);
+  expect(saved.cropPadding).toBe(20);
+  expect(saved.folderMode).toBe('fixed');
+  expect(saved.flattenMode).toBe('ask');
+  expect(tab.refreshed).toBe(1);
+  plugin.onunload();
 });
 
 describe('standard InkML references', () => {
