@@ -1,21 +1,24 @@
 # InkCommons for Obsidian
 
-Create handwritten sketches in an Obsidian note with a pen, mouse, or touch. This is an experimental preview for testing in a sample vault.
+Create handwritten sketches in an Obsidian note with a pen, mouse, or touch. Requires Obsidian 1.6.6 or later. Try it in a sample vault before using it with important notes.
 
-## Install the preview with BRAT
+## Install
+
+Download `main.js`, `manifest.json`, and `styles.css` from the [latest release](https://github.com/InkCommons/inkcommons-obsidian/releases/latest) into your vault’s `.obsidian/plugins/inkcommons/` directory, then enable **InkCommons** in **Settings → Community plugins**. Restart Obsidian if the plugin does not appear.
+
+To receive updates with BRAT:
 
 1. In Obsidian, enable community plugins, install **BRAT** (version 1.1.0 or later), and enable it.
 2. Open the command palette and run **BRAT: Add a beta plugin for testing**.
-3. Enter `InkCommons/inkcommons-obsidian` and choose **Latest version** to track future previews.
-4. Enable **InkCommons** in **Settings → Community plugins**. Use BRAT to check for beta updates.
+3. Enter `InkCommons/inkcommons-obsidian` and choose **Latest version** to track future releases.
+4. Enable **InkCommons** in **Settings → Community plugins**. Use BRAT to check for updates.
 
-To install manually, download `main.js`, `manifest.json`, and `styles.css` from the [preview releases](https://github.com/InkCommons/inkcommons-obsidian/releases) into your vault's `.obsidian/plugins/inkcommons/` directory, then enable InkCommons. Restart Obsidian if the plugin does not appear.
 
 ## Create and edit
 
 1. Open a Markdown note in editing mode and place the cursor where the sketch should appear.
 2. Click the pencil icon in the left ribbon, or run **InkCommons: Create handwritten sketch** from the command palette.
-3. Draw, choose a color and width if needed, and press **Save**. Canceling discards unsaved work.
+3. Draw, choose a color and width if needed, and press **Done**. Canceling discards unsaved work.
 4. Open reading view or live preview to see the sketch and its compact controls. The pencil opens the drawing editor; the menu offers the simple ink editor and other actions. Use the play, pause, reset icons and slider to replay or seek through an InkML sketch. The drawing editor offers colors, highlighting, shapes and text. If a sketch gains non-ink objects, it is saved as an editable SVG with embedded ink, and the original InkML is kept.
 
 Sketches are stored as InkML attachments. In **Settings → InkCommons**, choose the Obsidian attachment location (the default), a specific vault folder, or a folder relative to each note. Leave the folder field empty to use the vault root or the note’s folder, respectively. Missing folders are created when saving. Changing this setting does not move existing files. The plugin inserts an `inkcommons` code block containing the attachment path. Keep that block and its attachment together; if you move or rename the attachment, update the path in the block. The files remain in the vault and are not sent to a service.

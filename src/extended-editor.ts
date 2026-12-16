@@ -1,10 +1,12 @@
 import { editDrawing, drawingContent, drawingFormat, drawingSvg, drawingStatus, fromInkml, toInkml, fromSvg, toSvg, flattenInkTiming } from '@inkcommons/core/editor';
 import editorStyles from '@inkcommons/core/editor/styles.css';
 import timelineStyles from '@inkcommons/core/editor/timeline.css';
+import { requireSafeSvg } from './safe-svg';
 
 export { drawingFormat, drawingSvg, drawingStatus, flattenInkTiming };
 export async function flattenComposite(source: string): Promise<string | null> {
   if (source.length > 4_000_000 || /<!DOCTYPE/i.test(source)) return null;
+  try { requireSafeSvg(source); } catch { return null; }
   if (toSvg(fromSvg(source)) !== source) return null;
   const flattened = await flattenInkTiming(source);
   return flattened === null ? null : toSvg(fromSvg(flattened));
@@ -13,6 +15,7 @@ export type DrawingResult = { status: 'cancelled' } | { status: 'unchanged' } | 
 export async function openExtendedEditor(source: string, signal?: AbortSignal, grid?: { visible: boolean; spacing: number }): Promise<DrawingResult> {
   if (source.length > 4_000_000 || /<!DOCTYPE/i.test(source)) throw new Error('Unsupported or oversized drawing.');
   const format = drawingFormat(source);
+  if (format === 'svg') requireSafeSvg(source);
   if ((format === 'inkml' && toInkml(fromInkml(source, { preserveCoordinates: true, minWidth: 1200, minHeight: 800 })) !== source) ||
       (format === 'svg' && toSvg(fromSvg(source)) !== source) || !format) throw new Error('This drawing cannot safely be edited.');
   const mount = document.createElement('div');

@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { emptyDrawing, fromSvg, toSvg, drawingFormat } from '@inkcommons/core/editor';
-import { flattenComposite } from '../src/extended-editor';
+import { flattenComposite, openExtendedEditor } from '../src/extended-editor';
 import { replaceSketchPath } from '../src/flatten';
 
 describe('composite drawings', () => {
+  it('refuses active SVG before editing or flattening', async () => {
+    const unsafe = '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.com/image.png"/></svg>';
+    await expect(openExtendedEditor(unsafe)).rejects.toThrow();
+    await expect(flattenComposite(unsafe)).resolves.toBeNull();
+  });
   it('round-trips an editable SVG with ink and objects', () => {
     const drawing = emptyDrawing();
     drawing.originX = -200; drawing.originY = -100;

@@ -266,7 +266,7 @@ export default class InkCommonsPlugin extends Plugin {
             await this.app.vault.process(note, text => removeSketchBlock(text, section.lineStart, section.lineEnd, path));
             if (deleteFile) {
               if (await this.app.vault.read(file) !== current) throw new Error('The block was removed, but the file changed and was not deleted.');
-              try { await this.app.fileManager.trashFile(file); }
+              try { if (!await this.app.fileManager.trashFile(file)) throw new Error('File was not removed.'); }
               catch { throw new Error('The block was removed, but the file could not be deleted.'); }
             }
             new Notice(deleteFile ? 'Sketch block removed and file deleted.' : 'Sketch block removed; the file was kept.');

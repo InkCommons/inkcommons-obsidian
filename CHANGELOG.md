@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.0] - 2026-12-16
+
+- Prepare the first community release; require Obsidian 1.6.6 or later.
+- Reject active or externally referenced SVG content before editing or flattening.
+
 ## [0.4.0] - 2026-12-15
 
 ### Added
