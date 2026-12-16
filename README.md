@@ -79,4 +79,4 @@ Enable **Settings → InkCommons → Cursive typing → Show cursive in Live Pre
 
 Your note remains ordinary Markdown. InkCommons paints supported words locally while you edit. Links, code and properties keep native text. Long or wrapped words and unsupported characters may use native text. Text selection and caret positions follow the underlying editor, so their alignment inside ligatures is approximate. This requires WebAssembly and CSS Custom Highlights. When unavailable the text stays visible.
 
-This preview includes the generated typing module, declarations and stylesheet from the local InkCommons plugin revision `cb37e9c4fecc15634389e54f3ad5d5d8f6ede29b` in `src/cursive`. Refresh all three from `dist/typing.js`, `dist/types/typing.d.ts` and `typing.css` together. The drawing integration keeps its existing dependency pin.
+This preview includes the generated typing module, declarations and stylesheet from the local InkCommons plugin revision `e826f4459b30667f0a05353b80547fdaa2e0aa78` in `src/cursive`. Refresh all three from `dist/typing.js`, `dist/types/typing.d.ts` and `typing.css` together. The drawing integration keeps its existing dependency pin.
