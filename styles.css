@@ -181,7 +181,7 @@
 .inkcommons-editor-host button[aria-pressed='true'] { background: var(--sel); border-color: var(--accent); }
 .inkcommons-editor-host button:disabled { opacity: 0.5; cursor: default; }
 
-.inkcommons-editor-host .app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+.inkcommons-editor-host .app { display: flex; flex-direction: column; height: 100dvh; }
 .inkcommons-editor-host .app.dragging::after {
   content: attr(data-drop-label);
   position: fixed; inset: 0;
@@ -290,7 +290,7 @@
 .inkcommons-editor-host .dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
 .inkcommons-editor-host .dialog h2 { margin-top: 0; font-size: 1.2rem; }
 .inkcommons-editor-host .choices { display: grid; gap: 6px; max-height: 50vh; overflow: auto; margin: 12px 0; }
-.inkcommons-editor-host .choice { display: flex; gap: 8px; align-items: center; font-family: ui-monospace, monospace; }
+.inkcommons-editor-host .choice { display: flex; gap: 8px; align-items: center; font-family: var(--font-monospace), monospace; }
 .inkcommons-editor-host .choices.prose .choice { font-family: inherit; }
 .inkcommons-editor-host .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 /* EMBED-013: questions asked in the page (src/app/dialogs.ts). */
@@ -367,7 +367,7 @@
 .inkcommons-editor-host .doc-page blockquote + blockquote { margin-top: -8pt; padding-top: 4pt; }
 .inkcommons-editor-host .doc-page pre + pre { padding-top: 0; }
 .inkcommons-editor-host .doc-page blockquote p { margin: 0; }
-.inkcommons-editor-host .doc-page pre, .inkcommons-editor-host .doc-page code { font-family: ui-monospace, 'Liberation Mono', Consolas, monospace; font-size: 10pt; background: #f2f4f7; }
+.inkcommons-editor-host .doc-page pre, .inkcommons-editor-host .doc-page code { font-family: var(--font-monospace), 'Liberation Mono', Consolas, monospace; font-size: 10pt; background: #f2f4f7; }
 .inkcommons-editor-host .doc-page pre { margin: 0 0 8pt; padding: 2px 8px; white-space: pre-wrap; }
 .inkcommons-editor-host .doc-page pre:has(+ pre) { margin-bottom: 0; }
 .inkcommons-editor-host .doc-page .pm-atom.pm-display, .inkcommons-editor-host .doc-page .pm-atom.pm-diagram, .inkcommons-editor-host .doc-page .pm-atom.pm-code_cell { display: block; }
@@ -405,9 +405,9 @@
 /* Spreadsheet */
 .inkcommons-editor-host .sheet-editor { display: flex; flex-direction: column; height: 100%; }
 .inkcommons-editor-host .formula-bar { display: flex; align-items: center; gap: 8px; padding: 4px 12px; background: var(--surface); border-bottom: 1px solid var(--border); }
-.inkcommons-editor-host .name-box { min-width: 64px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; font-family: ui-monospace, monospace; text-align: center; }
+.inkcommons-editor-host .name-box { min-width: 64px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; font-family: var(--font-monospace), monospace; text-align: center; }
 .inkcommons-editor-host .fx { color: var(--muted); font-style: italic; }
-.inkcommons-editor-host .formula-input { flex: 1; min-width: 0; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); font-family: ui-monospace, monospace; }
+.inkcommons-editor-host .formula-input { flex: 1; min-width: 0; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); font-family: var(--font-monospace), monospace; }
 .inkcommons-editor-host .grid-viewport { flex: 1; min-height: 0; overflow: auto; position: relative; background: var(--surface); outline: none; }
 .inkcommons-editor-host .grid-viewport:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 .inkcommons-editor-host table.grid { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: max-content; font-size: 0.9rem; }
@@ -548,7 +548,7 @@
 .inkcommons-editor-host textarea.pdf-field { resize: none; }
 /* FORM-005: a value refused by the format, boxes of a comb field, a list one can type in. */
 .inkcommons-editor-host .pdf-field.invalid { outline: 2px solid #c62828; background: color-mix(in srgb, #c62828 8%, #fff); }
-.inkcommons-editor-host .pdf-field.comb { letter-spacing: 0.5em; font-family: ui-monospace, monospace; }
+.inkcommons-editor-host .pdf-field.comb { letter-spacing: 0.5em; font-family: var(--font-monospace), monospace; }
 .inkcommons-editor-host .pdf-field-wrap { position: absolute; display: block; pointer-events: auto; }
 .inkcommons-editor-host .pdf-field-wrap > .pdf-field { position: static; width: 100%; height: 100%; box-sizing: border-box; }
 .inkcommons-editor-host .form-props-section { border: 1px solid var(--border); border-radius: var(--radius); margin: 0 0 10px; padding: 6px 12px 4px; }
@@ -664,7 +664,7 @@
 .inkcommons-editor-host .draw-alt { width: 18em; }
 /* PDF-021: the whole window for the page. */
 /* DRAW-022: the drawing has the whole window, the tools float over it. */
-.inkcommons-editor-host .dialog.draw-full { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; padding: 0; overflow: hidden; }
+.inkcommons-editor-host .dialog.draw-full { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; padding: 0; overflow: hidden; }
 .inkcommons-editor-host .dialog.draw-full[open] { display: block; }
 .inkcommons-editor-host .draw-full .draw-body { position: absolute; inset: 0; display: block; }
 .inkcommons-editor-host .draw-full .draw-main { position: absolute; inset: 0; }
@@ -815,7 +815,7 @@
 .inkcommons-editor-host .equation-dialog { width: min(640px, calc(100vw - 32px)); }
 .inkcommons-editor-host .equation-field { display: block; width: 100%; font-size: 1.6rem; padding: 8px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 8px; }
 .inkcommons-editor-host .equation-label { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
-.inkcommons-editor-host .equation-source { flex: 1; font-family: ui-monospace, monospace; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; }
+.inkcommons-editor-host .equation-source { flex: 1; font-family: var(--font-monospace), monospace; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; }
 .inkcommons-editor-host .start-prefs { display: flex; flex-wrap: wrap; gap: 0 20px; }
 .inkcommons-editor-host .language-picker { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 0.9rem; margin: 4px 0 16px; }
 .inkcommons-editor-host .language-picker select { min-height: 28px; }
@@ -874,7 +874,7 @@
 .inkcommons-editor-host .git-entry:hover:not(:disabled) { background: var(--sel); }
 .inkcommons-editor-host .git-entry:disabled { opacity: 0.5; }
 .inkcommons-editor-host .commit-dialog { width: min(560px, calc(100vw - 32px)); }
-.inkcommons-editor-host .commit-dialog .git-path { font-family: ui-monospace, monospace; margin: 0; }
+.inkcommons-editor-host .commit-dialog .git-path { font-family: var(--font-monospace), monospace; margin: 0; }
 .inkcommons-editor-host .git-field { display: grid; gap: 4px; }
 .inkcommons-editor-host .git-field textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .inkcommons-editor-host .card.share { border-left-color: var(--accent); }
@@ -884,7 +884,7 @@
 .inkcommons-editor-host .sync-actions, .inkcommons-editor-host .sync-files { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .inkcommons-editor-host .sync-files button { font-size: 0.9em; }
 .inkcommons-editor-host .sync-log { margin: 4px 0; padding-left: 1.2em; font-size: 0.9em; }
-.inkcommons-editor-host .share-file { font-family: ui-monospace, monospace; }
+.inkcommons-editor-host .share-file { font-family: var(--font-monospace), monospace; }
 
 /* --- AI assistant (AI-001..AI-005) ---------------------------------------------- */
  { --ai-w: min(380px, 100vw); }
@@ -905,7 +905,7 @@
 .inkcommons-editor-host .ai-msg { padding: 6px 10px; border-radius: var(--radius); white-space: pre-wrap; overflow-wrap: anywhere; }
 .inkcommons-editor-host .ai-msg.user { align-self: flex-end; background: var(--sel); max-width: 90%; }
 .inkcommons-editor-host .ai-msg.assistant { background: var(--bg); }
-.inkcommons-editor-host .ai-msg.action { font-family: ui-monospace, monospace; font-size: 0.78rem; color: var(--muted); padding: 2px 10px; }
+.inkcommons-editor-host .ai-msg.action { font-family: var(--font-monospace), monospace; font-size: 0.78rem; color: var(--muted); padding: 2px 10px; }
 .inkcommons-editor-host .ai-msg.error { color: var(--danger); }
 .inkcommons-editor-host .ai-msg.note { font-size: 0.85rem; color: var(--muted); }
 .inkcommons-editor-host .ai-input textarea { width: 100%; box-sizing: border-box; font: inherit; resize: vertical; }
@@ -931,12 +931,12 @@
 .inkcommons-editor-host .doc-page span.diagram { display: block; margin: 6pt 0; text-align: center; cursor: pointer; border-radius: 4px; white-space: pre-wrap; }
 .inkcommons-editor-host .doc-page span.diagram:hover { outline: 2px solid var(--sel); }
 .inkcommons-editor-host .doc-page span.diagram img, .inkcommons-editor-host .print-document span.diagram img { max-width: 100%; height: auto; }
-.inkcommons-editor-host .doc-page span.diagram:not([data-rendered]), .inkcommons-editor-host .doc-page span.diagram.diagram-error { text-align: left; font-family: ui-monospace, monospace; font-size: 0.9em; padding: 6px 8px; background: #f4f6f8; }
+.inkcommons-editor-host .doc-page span.diagram:not([data-rendered]), .inkcommons-editor-host .doc-page span.diagram.diagram-error { text-align: left; font-family: var(--font-monospace), monospace; font-size: 0.9em; padding: 6px 8px; background: #f4f6f8; }
 .inkcommons-editor-host .doc-page span.diagram.diagram-error { border-left: 3px solid var(--danger); }
 .inkcommons-editor-host .diagram-dialog { width: min(960px, calc(100vw - 32px)); max-width: none; }
 .inkcommons-editor-host .diagram-toolbar { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .inkcommons-editor-host .diagram-panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
-.inkcommons-editor-host .diagram-source { width: 100%; min-height: 260px; resize: vertical; font-family: ui-monospace, monospace; font-size: 0.9rem; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
+.inkcommons-editor-host .diagram-source { width: 100%; min-height: 260px; resize: vertical; font-family: var(--font-monospace), monospace; font-size: 0.9rem; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
 .inkcommons-editor-host .diagram-preview { min-height: 260px; max-height: 60vh; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
 .inkcommons-editor-host .diagram-preview img { max-width: 100%; height: auto; }
 .inkcommons-editor-host .diagram-message { min-height: 1.2em; margin: 8px 0 0; color: var(--danger); white-space: pre-wrap; font-size: 0.85rem; }
@@ -946,7 +946,7 @@
 }
 
 /* Code cells (CODE-001) */
-.inkcommons-editor-host .doc-page .code-cell { display: block; margin: 6pt 0; border: 1px solid #d6dce5; border-radius: 6px; background: #f6f8fa; font-family: ui-monospace, 'Liberation Mono', Consolas, monospace; font-size: 0.9em; overflow: hidden; }
+.inkcommons-editor-host .doc-page .code-cell { display: block; margin: 6pt 0; border: 1px solid #d6dce5; border-radius: 6px; background: #f6f8fa; font-family: var(--font-monospace), 'Liberation Mono', Consolas, monospace; font-size: 0.9em; overflow: hidden; }
 .inkcommons-editor-host .doc-page .code-cell.running { border-color: #1f5fbf; }
 .inkcommons-editor-host .code-cell-bar { display: flex; align-items: center; gap: 4px; padding: 2px 6px; background: #eaeef3; border-bottom: 1px solid #d6dce5; font-family: system-ui, sans-serif; font-size: 0.8rem; user-select: none; }
 .inkcommons-editor-host .code-cell-lang { flex: 1; color: #5a6577; font-weight: 600; }
@@ -992,7 +992,7 @@
 .inkcommons-editor-host .grist-workspace { color: var(--muted); font-size: 0.85rem; }
 .inkcommons-editor-host .grist-status { min-height: 1.2em; color: var(--muted); }
 .inkcommons-editor-host .share-link-section { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
-.inkcommons-editor-host .share-link { flex: 1; min-width: 0; font-family: ui-monospace, monospace; font-size: 0.8rem; padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text); }
+.inkcommons-editor-host .share-link { flex: 1; min-width: 0; font-family: var(--font-monospace), monospace; font-size: 0.8rem; padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text); }
 .inkcommons-editor-host .ai-setup [hidden] { display: none; }
 .inkcommons-editor-host .ai-setup label.git-row { display: flex; gap: 6px; align-items: flex-start; }
 .inkcommons-editor-host .card.cloud { border-left-color: #0082c9; }
@@ -1054,7 +1054,7 @@
 .inkcommons-editor-host .qr-full { width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 16px; border: 0; box-sizing: border-box; background: #fff; color: #000; }
 .inkcommons-editor-host .qr-full[open] { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
 .inkcommons-editor-host .qr-full-image { width: min(80vw, 75vh); height: auto; image-rendering: pixelated; }
-.inkcommons-editor-host .qr-full-text { font-family: ui-monospace, monospace; font-size: 0.9rem; word-break: break-all; text-align: center; max-width: 90vw; margin: 0; }
+.inkcommons-editor-host .qr-full-text { font-family: var(--font-monospace), monospace; font-size: 0.9rem; word-break: break-all; text-align: center; max-width: 90vw; margin: 0; }
 .inkcommons-editor-host .collab-link { width: 100%; font-family: monospace; }
 .inkcommons-editor-host .collab-versions { list-style: none; margin: 8px 0 0; padding: 0; max-height: 50vh; overflow: auto; }
 .inkcommons-editor-host .collab-versions li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
@@ -1113,15 +1113,15 @@
 .inkcommons-editor-host .about-deps summary { cursor: pointer; }
 .inkcommons-editor-host .about-deps table { width: 100%; border-collapse: collapse; font-size: 0.9em; margin-top: 6px; }
 .inkcommons-editor-host .about-deps th, .inkcommons-editor-host .about-deps td { text-align: left; padding: 2px 8px 2px 0; border-bottom: 1px solid var(--border); }
-.inkcommons-editor-host .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.inkcommons-editor-host .mono { font-family: var(--font-monospace), SFMono-Regular, Menlo, monospace; }
 .inkcommons-editor-host .about-dialog .dialog-actions .hint { margin-right: auto; }
 
 .inkcommons-editor-host .source-link button.link { margin: 0; padding: 0; min-height: 0; font: inherit; color: inherit; }
 
 /* Version and build next to the name (UI-013) */
-.inkcommons-editor-host button.app-version { border: 0; background: none; min-height: 0; padding: 2px 4px; font-size: 0.75rem; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
+.inkcommons-editor-host button.app-version { border: 0; background: none; min-height: 0; padding: 2px 4px; font-size: 0.75rem; color: var(--muted); font-family: var(--font-monospace), SFMono-Regular, Menlo, monospace; white-space: nowrap; }
 .inkcommons-editor-host button.app-version:hover { color: var(--accent); text-decoration: underline; }
-.inkcommons-editor-host .app-version-title { font-size: 0.9rem; font-weight: 400; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; vertical-align: middle; }
+.inkcommons-editor-host .app-version-title { font-size: 0.9rem; font-weight: 400; color: var(--muted); font-family: var(--font-monospace), SFMono-Regular, Menlo, monospace; vertical-align: middle; }
 @media (max-width: 480px) { .inkcommons-editor-host button.app-version { display: none; } }
 .inkcommons-editor-host button.qr-zoom { display: block; padding: 0; margin: 0 auto 4px; border: 0; background: none; min-height: 0; cursor: zoom-in; border-radius: 4px; }
 .inkcommons-editor-host button.qr-zoom img { display: block; margin: 0; }
@@ -1134,7 +1134,7 @@
 .inkcommons-editor-host .find-row[hidden] { display: none; }
 .inkcommons-editor-host .find-row input[type='search'], .inkcommons-editor-host .find-row input[type='text'] { flex: 1 1 14rem; min-width: 8rem; max-width: 28rem; min-height: 30px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
 .inkcommons-editor-host .find-row input.error { border-color: var(--danger); }
-.inkcommons-editor-host .find-option { display: inline-flex; align-items: center; gap: 2px; font-family: ui-monospace, monospace; font-size: 0.85rem; color: var(--muted); cursor: pointer; }
+.inkcommons-editor-host .find-option { display: inline-flex; align-items: center; gap: 2px; font-family: var(--font-monospace), monospace; font-size: 0.85rem; color: var(--muted); cursor: pointer; }
 .inkcommons-editor-host .find-count { min-width: 6rem; font-size: 0.85rem; color: var(--muted); }
 .inkcommons-editor-host .doc-page .search-match { background: #ffe58a; border-radius: 2px; }
 .inkcommons-editor-host .doc-page .search-match.current { background: #ff9d3d; outline: 1px solid #c25e00; }
@@ -1236,10 +1236,10 @@
 .inkcommons-editor-host .doc-page section.bibliography.ProseMirror-selectednode { outline: 2px solid var(--accent); }
 .inkcommons-editor-host .bib-dialog .bib-entries, .inkcommons-editor-host .cite-dialog .bib-choices { list-style: none; padding: 0; margin: 8px 0; max-height: 40vh; overflow: auto; }
 .inkcommons-editor-host .bib-dialog .bib-entries li { display: flex; gap: 6px; align-items: baseline; padding: 2px 0; }
-.inkcommons-editor-host .bib-dialog .bib-key { font-family: ui-monospace, monospace; font-size: 0.85em; color: var(--muted); }
+.inkcommons-editor-host .bib-dialog .bib-key { font-family: var(--font-monospace), monospace; font-size: 0.85em; color: var(--muted); }
 .inkcommons-editor-host .bib-dialog .bib-remove { margin-left: auto; min-width: 28px; }
 .inkcommons-editor-host .bib-dialog .bib-cited { color: var(--muted); font-size: 0.85em; }
-.inkcommons-editor-host .bib-dialog .bib-paste { width: 100%; font-family: ui-monospace, monospace; }
+.inkcommons-editor-host .bib-dialog .bib-paste { width: 100%; font-family: var(--font-monospace), monospace; }
 .inkcommons-editor-host .bib-dialog .bib-import { margin: 6px 0; }
 .inkcommons-editor-host .cite-dialog input[type='search'], .inkcommons-editor-host .cite-dialog input[type='text'] { width: 100%; }
 
@@ -1379,7 +1379,7 @@
 .inkcommons-editor-host .palette-list li.hint { display: block; }
 .inkcommons-editor-host .palette-list .palette-keys { display: flex; flex-wrap: wrap; gap: 4px; }
 @media (max-width: 600px) { .inkcommons-editor-host .palette-list li { grid-template-columns: minmax(0, 1fr) auto; } .inkcommons-editor-host .palette-list .palette-where { display: none; } }
-.inkcommons-editor-host .palette-list kbd { padding: 0 5px; border: 1px solid var(--border, #bbb); border-bottom-width: 2px; border-radius: 4px; font: 0.8em ui-monospace, monospace; white-space: nowrap; }
+.inkcommons-editor-host .palette-list kbd { padding: 0 5px; border: 1px solid var(--border, #bbb); border-bottom-width: 2px; border-radius: 4px; font: 0.8em var(--font-monospace), monospace; white-space: nowrap; }
 .inkcommons-editor-host .palette-list li small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .inkcommons-editor-host .palette-list li.active { background: var(--sel); outline: 1px solid var(--accent); }
 .inkcommons-editor-host .palette-list li.palette-file { display: flex; flex-direction: column; align-items: stretch; gap: 1px; }
@@ -1459,7 +1459,7 @@
 .inkcommons-editor-host .source-pane { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 0; }
 .inkcommons-editor-host .source-text { min-width: 0; border-right: 1px solid var(--border); }
 .inkcommons-editor-host .source-text .cm-editor { height: 100%; font-size: 0.95rem; }
-.inkcommons-editor-host .source-text .cm-scroller { font-family: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace; }
+.inkcommons-editor-host .source-text .cm-scroller { font-family: var(--font-monospace), "Cascadia Code", "SF Mono", Menlo, Consolas, monospace; }
 .inkcommons-editor-host .source-preview-scroll { min-width: 0; overflow: auto; padding: 16px; background: var(--bg); }
 .inkcommons-editor-host .source-preview.doc-page { margin: 0 auto; }
 @media (max-width: 760px) { .inkcommons-editor-host .source-pane { grid-template-columns: 1fr; grid-template-rows: minmax(50vh, auto) auto; } .inkcommons-editor-host .source-text { border-right: 0; border-bottom: 1px solid var(--border); } }
@@ -1471,7 +1471,7 @@
 /* REVIEW-002, REVIEW-004: shortcuts help and full screen without distractions. */
 .inkcommons-editor-host .review-help table { border-collapse: collapse; }
 .inkcommons-editor-host .review-help td, .inkcommons-editor-host .review-help th { padding: 3px 10px 3px 0; text-align: left; vertical-align: top; }
-.inkcommons-editor-host .review-help kbd { display: inline-block; min-width: 1.2em; padding: 0 4px; border: 1px solid var(--border, #bbb); border-bottom-width: 2px; border-radius: 4px; font: 0.85em ui-monospace, monospace; text-align: center; }
+.inkcommons-editor-host .review-help kbd { display: inline-block; min-width: 1.2em; padding: 0 4px; border: 1px solid var(--border, #bbb); border-bottom-width: 2px; border-radius: 4px; font: 0.85em var(--font-monospace), monospace; text-align: center; }
  { display: none !important; }
 
 /* REVIEW-001: review mode of text documents, shown as pages like a PDF file. */
@@ -1535,7 +1535,7 @@
 
 /* CODE-011: the completion list in both themes. */
 .inkcommons-editor-host .cm-tooltip { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18); }
-.inkcommons-editor-host .cm-tooltip.cm-tooltip-autocomplete > ul { font-family: ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace; max-height: 16em; }
+.inkcommons-editor-host .cm-tooltip.cm-tooltip-autocomplete > ul { font-family: var(--font-monospace), 'Cascadia Code', Menlo, Consolas, monospace; max-height: 16em; }
 .inkcommons-editor-host .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--accent); color: #fff; }
 .inkcommons-editor-host .cm-completionDetail { color: var(--muted); font-style: normal; margin-left: 0.6em; }
 .inkcommons-editor-host .cm-tooltip-autocomplete > ul > li[aria-selected] .cm-completionDetail { color: inherit; opacity: 0.85; }
@@ -1544,7 +1544,7 @@
 
 /* CODE-012: what the TypeScript language service says. */
 .inkcommons-editor-host .cm-ts-info { max-width: 32em; padding: 6px 8px; font-size: 0.85rem; }
-.inkcommons-editor-host .cm-ts-info code { display: block; white-space: pre-wrap; font-family: ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace; color: var(--text); }
+.inkcommons-editor-host .cm-ts-info code { display: block; white-space: pre-wrap; font-family: var(--font-monospace), 'Cascadia Code', Menlo, Consolas, monospace; color: var(--text); }
 .inkcommons-editor-host .cm-ts-info p { margin: 6px 0 0; white-space: pre-wrap; color: var(--muted); }
 .inkcommons-editor-host .cm-tooltip-lint { background: var(--surface); color: var(--text); }
 .inkcommons-editor-host .cm-diagnostic { padding: 4px 8px; font-size: 0.85rem; white-space: pre-wrap; }
@@ -1610,7 +1610,7 @@
 .inkcommons-editor-host .daily-day.current { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .inkcommons-editor-host .daily-settings { display: grid; gap: 4px; margin: 4px 0 8px; }
 .inkcommons-editor-host .daily-settings label { display: grid; grid-template-columns: 5.5em 1fr; align-items: center; gap: 6px; }
-.inkcommons-editor-host .daily-settings input { min-width: 0; font: 0.85em ui-monospace, monospace; }
+.inkcommons-editor-host .daily-settings input { min-width: 0; font: 0.85em var(--font-monospace), monospace; }
 .inkcommons-editor-host .daily-heading-inputs { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .inkcommons-editor-host .daily-heading-inputs select { min-width: 0; }
 .inkcommons-editor-host .daily-settings .hint { margin: 0; font-size: 0.75rem; }
@@ -1772,7 +1772,7 @@
 .inkcommons-editor-host .snippet-preview { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 0.8rem; }
 .inkcommons-editor-host .snippet-new { margin-top: 12px; display: grid; gap: 6px; }
 .inkcommons-editor-host .snippet-new[open] { display: grid; }
-.inkcommons-editor-host .snippet-new textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; }
+.inkcommons-editor-host .snippet-new textarea { width: 100%; box-sizing: border-box; font-family: var(--font-monospace), monospace; }
 
 /* UI-020: toolbars in groups, each a menu below its button. */
 .inkcommons-editor-host .tool-group { display: inline-flex; position: relative; }
@@ -1918,7 +1918,7 @@
 .inkcommons-editor-host .diff-dialog, .inkcommons-editor-host .history-dialog { width: min(900px, calc(100vw - 32px)); }
 .inkcommons-editor-host .diff-legend del, .inkcommons-editor-host .diff del { background: color-mix(in srgb, #d32f2f 18%, transparent); text-decoration: line-through; text-decoration-color: #b71c1c; }
 .inkcommons-editor-host .diff-legend ins, .inkcommons-editor-host .diff ins { background: color-mix(in srgb, #2e7d32 20%, transparent); text-decoration: none; }
-.inkcommons-editor-host .diff-lines { font-family: ui-monospace, 'Cascadia Code', Menlo, monospace; font-size: 0.85rem; max-height: 60vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.inkcommons-editor-host .diff-lines { font-family: var(--font-monospace), 'Cascadia Code', Menlo, monospace; font-size: 0.85rem; max-height: 60vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); }
 .inkcommons-editor-host .diff-line { display: flex; gap: 6px; padding: 1px 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .inkcommons-editor-host .diff-line.added { background: color-mix(in srgb, #2e7d32 8%, transparent); }
 .inkcommons-editor-host .diff-line.removed { background: color-mix(in srgb, #d32f2f 8%, transparent); }
@@ -1959,7 +1959,7 @@
 /* TEACH-004: Bode and Nyquist plots. */
 .inkcommons-editor-host .control-dialog { max-width: min(760px, calc(100vw - 32px)); }
 .inkcommons-editor-host .control-dialog .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
-.inkcommons-editor-host .control-dialog .field input[type='text'] { font-family: ui-monospace, monospace; }
+.inkcommons-editor-host .control-dialog .field input[type='text'] { font-family: var(--font-monospace), monospace; }
 .inkcommons-editor-host .control-dialog .control-row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: end; }
 .inkcommons-editor-host .control-dialog .error { color: var(--danger); }
 .inkcommons-editor-host .control-preview { display: grid; gap: 8px; max-height: 50vh; overflow: auto; background: #fff; border: 1px solid var(--border); border-radius: 4px; }
@@ -2026,7 +2026,7 @@
 .inkcommons-editor-host .note-property-value input[type='number'] { max-width: 10em; }
 .inkcommons-editor-host .note-property-value input[type='date'], .inkcommons-editor-host .note-property-value input[type='datetime-local'] { width: auto; }
 .inkcommons-editor-host .note-property-line { display: flex; align-items: center; gap: 4px; }
-.inkcommons-editor-host .note-property-raw { width: 100%; box-sizing: border-box; font: 0.85em ui-monospace, monospace; background: var(--bg); color: inherit; border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px; }
+.inkcommons-editor-host .note-property-raw { width: 100%; box-sizing: border-box; font: 0.85em var(--font-monospace), monospace; background: var(--bg); color: inherit; border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px; }
 .inkcommons-editor-host .note-property-remove { opacity: 0; }
 .inkcommons-editor-host .note-property:hover .note-property-remove, .inkcommons-editor-host .note-property-remove:focus-visible { opacity: 0.7; }
 .inkcommons-editor-host .note-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
@@ -2052,7 +2052,7 @@
 .inkcommons-editor-host .note-properties[data-mode='read'] pre.note-property-raw { margin: 0; white-space: pre-wrap; }
 .inkcommons-editor-host .note-property-bool.yes { color: var(--accent); font-weight: 700; }
 .inkcommons-editor-host .note-property-bool.no { color: var(--muted); }
-.inkcommons-editor-host .note-properties-source { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; font: 0.85em/1.5 ui-monospace, monospace; background: var(--bg); color: inherit; border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; resize: vertical; }
+.inkcommons-editor-host .note-properties-source { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; font: 0.85em/1.5 var(--font-monospace), monospace; background: var(--bg); color: inherit; border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; resize: vertical; }
 @media print { .inkcommons-editor-host .note-properties { display: none; } }
 @media (max-width: 600px) { .inkcommons-editor-host .note-properties-rows { grid-template-columns: minmax(80px, 110px) 1fr auto; } }
 
@@ -2233,13 +2233,13 @@
 .inkcommons-editor-host .datamodel-conceptual { display: grid; grid-template-columns: minmax(18em, 2fr) 3fr; gap: 12px; }
 .inkcommons-editor-host .datamodel-edit { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
 .inkcommons-editor-host .datamodel-edit .hint { margin: 0; }
-.inkcommons-editor-host .datamodel-source { flex: 1; min-height: 16em; font-family: var(--mono, ui-monospace, monospace); font-size: 0.9rem; line-height: 1.45; tab-size: 2; resize: vertical; box-sizing: border-box; width: 100%; }
+.inkcommons-editor-host .datamodel-source { flex: 1; min-height: 16em; font-family: var(--mono, var(--font-monospace), monospace); font-size: 0.9rem; line-height: 1.45; tab-size: 2; resize: vertical; box-sizing: border-box; width: 100%; }
 .inkcommons-editor-host .datamodel-errors { margin: 0; padding-left: 1.2em; color: var(--danger); }
 .inkcommons-editor-host .datamodel-errors:empty { display: none; }
 .inkcommons-editor-host .datamodel-errors .link { border: 0; background: none; padding: 0; color: inherit; cursor: pointer; text-align: left; text-decoration: underline; font: inherit; }
 .inkcommons-editor-host .datamodel-diagram-box { overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); min-height: 12em; }
 .inkcommons-editor-host .datamodel-diagram { display: block; max-width: none; }
-.inkcommons-editor-host .datamodel-relation { font-family: var(--mono, ui-monospace, monospace); margin: 4px 0; }
+.inkcommons-editor-host .datamodel-relation { font-family: var(--mono, var(--font-monospace), monospace); margin: 4px 0; }
 .inkcommons-editor-host .datamodel-fk { color: var(--accent); }
 .inkcommons-editor-host .datamodel-sql-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
 .inkcommons-editor-host .datamodel-sql-bar label { display: inline-flex; gap: 6px; align-items: center; }
@@ -2285,7 +2285,7 @@
 .inkcommons-editor-host .lock-recovery { width: 100%; text-align: left; }
 .inkcommons-editor-host .lock-recovery summary { cursor: pointer; color: var(--muted); }
 .inkcommons-editor-host .lock-recovery .lock-row { margin-top: 8px; }
-.inkcommons-editor-host .lock-recovery-key { font-family: var(--mono, ui-monospace, monospace); font-size: 1.15rem; letter-spacing: 0.05em; padding: 10px; border: 1px dashed var(--border); border-radius: 8px; text-align: center; user-select: all; overflow-wrap: anywhere; }
+.inkcommons-editor-host .lock-recovery-key { font-family: var(--mono, var(--font-monospace), monospace); font-size: 1.15rem; letter-spacing: 0.05em; padding: 10px; border: 1px dashed var(--border); border-radius: 8px; text-align: center; user-select: all; overflow-wrap: anywhere; }
 .inkcommons-editor-host .lock-passkeys { list-style: none; padding: 0; margin: 0 0 8px; }
 .inkcommons-editor-host .lock-passkeys li { display: flex; gap: 8px; align-items: center; }
 .inkcommons-editor-host .lock-passkeys li button { border: 0; background: none; cursor: pointer; }
@@ -2316,7 +2316,7 @@
 .inkcommons-editor-host .vault-details { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 .inkcommons-editor-host .vault-row { display: grid; grid-template-columns: 9em 1fr auto auto auto; gap: 6px; align-items: center; }
 .inkcommons-editor-host .vault-row input, .inkcommons-editor-host .vault-row textarea { min-width: 0; font-family: inherit; }
-.inkcommons-editor-host .vault-row input[type='password'], .inkcommons-editor-host .vault-code, .inkcommons-editor-host .vault-generated { font-family: var(--mono, ui-monospace, monospace); }
+.inkcommons-editor-host .vault-row input[type='password'], .inkcommons-editor-host .vault-code, .inkcommons-editor-host .vault-generated { font-family: var(--mono, var(--font-monospace), monospace); }
 .inkcommons-editor-host .vault-label { color: var(--muted); }
 .inkcommons-editor-host .vault-code { font-size: 1.2rem; letter-spacing: 0.06em; }
 .inkcommons-editor-host .vault-generated { display: block; font-size: 1.1rem; padding: 10px; border: 1px dashed var(--border); border-radius: 8px; overflow-wrap: anywhere; user-select: all; }
@@ -2465,8 +2465,8 @@
 .inkcommons-editor-host .doc-page .task-box { position: absolute; left: -1.5em; top: 0.2em; margin: 0; cursor: pointer; }
 .inkcommons-editor-host .doc-page .list-item.task-done { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
 .inkcommons-editor-host .doc-page .md-comment { opacity: 0.55; font-style: italic; background: color-mix(in srgb, var(--muted) 12%, transparent); border-radius: 3px; }
-.inkcommons-editor-host .doc-page .raw-comment { opacity: 0.55; font-family: ui-monospace, monospace; font-size: 0.9em; white-space: pre-wrap; border-left: 2px dashed var(--border); padding-left: 6px; }
-.inkcommons-editor-host .doc-page .raw-html { font-family: ui-monospace, monospace; font-size: 0.9em; opacity: 0.75; }
+.inkcommons-editor-host .doc-page .raw-comment { opacity: 0.55; font-family: var(--font-monospace), monospace; font-size: 0.9em; white-space: pre-wrap; border-left: 2px dashed var(--border); padding-left: 6px; }
+.inkcommons-editor-host .doc-page .raw-html { font-family: var(--font-monospace), monospace; font-size: 0.9em; opacity: 0.75; }
 .inkcommons-editor-host .reading-mode .doc-page .md-comment, .inkcommons-editor-host .reading-mode .doc-page .raw-comment { display: none; }
 .inkcommons-editor-host .doc-page .raw-html-block { border: 1px dashed var(--border); border-radius: 4px; padding: 4px 8px; margin: 6pt 0; cursor: default; }
 .inkcommons-editor-host .doc-page .raw-html-block img { max-width: 100%; }
@@ -2501,7 +2501,7 @@
 .inkcommons-editor-host .note-preview { position: fixed; z-index: 61; width: min(460px, calc(100vw - 16px)); max-height: min(360px, 60vh); overflow: auto; padding: 8px 10px; border-radius: 8px; background: var(--surface, #fff); color: var(--text, #1c2430); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); font-size: 0.9rem; }
 .inkcommons-editor-host .note-preview .note-embed { margin: 0; border: 0; }
 /* DOC-056: the block shown as Markdown in the live preview. */
-.inkcommons-editor-host .live-source { font-family: var(--mono, ui-monospace, monospace); font-size: 0.95em; background: color-mix(in srgb, var(--accent, #1f5fbf) 6%, transparent); border-radius: 4px; }
+.inkcommons-editor-host .live-source { font-family: var(--mono, var(--font-monospace), monospace); font-size: 0.95em; background: color-mix(in srgb, var(--accent, #1f5fbf) 6%, transparent); border-radius: 4px; }
 
 /* --- Calculator (CALC-001..CALC-005) ---------------------------------------------- */
 .inkcommons-editor-host .card.calculator { border-left-color: var(--muted); }
@@ -2515,8 +2515,8 @@
 .inkcommons-editor-host .calc-options { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 .inkcommons-editor-host .calc-options:empty { display: none; }
 .inkcommons-editor-host .calc-options input[type='number'] { width: 4em; }
-.inkcommons-editor-host .calc-input { font: 1.4rem ui-monospace, monospace; padding: 8px 10px; width: 100%; box-sizing: border-box; text-align: right; }
-.inkcommons-editor-host .calc-output { display: block; min-height: 1.6em; font: 1.6rem ui-monospace, monospace; text-align: right; overflow-wrap: anywhere; }
+.inkcommons-editor-host .calc-input { font: 1.4rem var(--font-monospace), monospace; padding: 8px 10px; width: 100%; box-sizing: border-box; text-align: right; }
+.inkcommons-editor-host .calc-output { display: block; min-height: 1.6em; font: 1.6rem var(--font-monospace), monospace; text-align: right; overflow-wrap: anywhere; }
 .inkcommons-editor-host .calc-output.calc-error { color: var(--danger); font-size: 1rem; }
 .inkcommons-editor-host .calc-memory { margin: 0; text-align: right; }
 .inkcommons-editor-host .calc-bases { display: grid; gap: 2px; }
@@ -2527,14 +2527,14 @@
 .inkcommons-editor-host .calc-base code { overflow-wrap: anywhere; }
 .inkcommons-editor-host .calc-bits { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 2px; }
 .inkcommons-editor-host .calc-bits:empty, .inkcommons-editor-host .calc-bits[hidden] { display: none; }
-.inkcommons-editor-host .calc-bit { padding: 2px 0; min-width: 0; font: 0.85rem ui-monospace, monospace; }
+.inkcommons-editor-host .calc-bit { padding: 2px 0; min-width: 0; font: 0.85rem var(--font-monospace), monospace; }
 .inkcommons-editor-host .calc-bit[aria-pressed='true'] { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); }
 .inkcommons-editor-host .calc-bits .calc-bit:nth-child(8n) { margin-right: 4px; }
 .inkcommons-editor-host .calc-keys { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
 .inkcommons-editor-host .calc-keys-standard { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .inkcommons-editor-host .calc-memkeys { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
 .inkcommons-editor-host .calc-memkeys:empty { display: none; }
-.inkcommons-editor-host .calc-key { min-height: 2.3em; padding: 4px 2px; font: 1rem ui-monospace, monospace; min-width: 0; }
+.inkcommons-editor-host .calc-key { min-height: 2.3em; padding: 4px 2px; font: 1rem var(--font-monospace), monospace; min-width: 0; }
 .inkcommons-editor-host .calc-key.calc-digit { font-weight: 600; }
 .inkcommons-editor-host .calc-key.calc-op, .inkcommons-editor-host .calc-key.calc-fn, .inkcommons-editor-host .calc-key.calc-mem { background: color-mix(in srgb, var(--sel) 60%, var(--surface)); }
 .inkcommons-editor-host .calc-key.calc-wide { grid-column: span 2; }
@@ -2542,7 +2542,7 @@
 .inkcommons-editor-host .calc-blank { visibility: hidden; }
 .inkcommons-editor-host .calc-history { min-width: 0; display: flex; flex-direction: column; max-height: 60vh; }
 .inkcommons-editor-host .calc-history h3 { margin: 0 0 6px; font-size: 1rem; }
-.inkcommons-editor-host .calc-history-list { margin: 0 0 6px; padding-left: 2.4em; overflow: auto; flex: 1; font-family: ui-monospace, monospace; }
+.inkcommons-editor-host .calc-history-list { margin: 0 0 6px; padding-left: 2.4em; overflow: auto; flex: 1; font-family: var(--font-monospace), monospace; }
 .inkcommons-editor-host .calc-history-list li { margin-bottom: 4px; overflow-wrap: anywhere; }
 .inkcommons-editor-host .calc-history-list .link { font-family: system-ui, sans-serif; font-size: 0.85rem; }
 .inkcommons-editor-host .calc-hint { margin-bottom: 0; }
@@ -2557,7 +2557,7 @@
 .inkcommons-editor-host .git-sign-in { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
 .inkcommons-editor-host .git-sign-in-button { align-self: flex-start; }
 .inkcommons-editor-host .git-one-click { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.inkcommons-editor-host .git-device-code { font: 600 2rem/1.2 ui-monospace, monospace; letter-spacing: 0.15em; text-align: center; margin: 12px 0; user-select: all; }
+.inkcommons-editor-host .git-device-code { font: 600 2rem/1.2 var(--font-monospace), monospace; letter-spacing: 0.15em; text-align: center; margin: 12px 0; user-select: all; }
 
 .inkcommons-editor-host .atlas-data-table { overflow: auto; }
 .inkcommons-editor-host .atlas-data-table td, .inkcommons-editor-host .atlas-data-table th { padding: .25em .5em; }

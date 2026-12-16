@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
 
 const core = 'node_modules/@inkcommons/core';
@@ -33,3 +34,6 @@ const page = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Sec
 if (digest(page).digest('hex') !== '7c515efb466139ed35a2653a0e632d306c14ab3f25a0dedddf747ce2238945ea')
   throw new Error('Unexpected renderer bytes. Check the Mermaid lock and the frame source.');
 writeFileSync('vendor/mermaid/renderer.html', page);
+
+// Ship the page compressed: the plugin inflates it on first use and still checks the digest above.
+writeFileSync('vendor/mermaid/renderer.html.gz.b64', gzipSync(page, { level: 9 }).toString('base64'));

@@ -30,6 +30,7 @@
 !/vendor/mermaid/
 !/vendor/mermaid/**
 /vendor/mermaid/renderer.html
+/vendor/mermaid/renderer.html.gz.b64
 !/vendor/core.patch
 !/prepare-preview.mjs
 !/.gitattributes

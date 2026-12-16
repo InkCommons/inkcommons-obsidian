@@ -10,7 +10,7 @@ class InkWidget extends WidgetType {
   constructor(private file: TFile, private notePath: string, private revision: number, private from: number, private to: number, private original: string, private mount: (el: HTMLElement, file: TFile, notePath: string, reference: LiveInkReference) => () => void) { super(); }
   eq(other: InkWidget): boolean { return this.file.path === other.file.path && this.notePath === other.notePath && this.revision === other.revision && this.from === other.from && this.to === other.to && this.original === other.original; }
   toDOM(view: EditorView): HTMLElement {
-    const el = view.dom.ownerDocument.createElement('div'); el.className = 'inkcommons-live-widget';
+    const el = createDiv({ cls: 'inkcommons-live-widget' });
     this.cleanups.set(el, this.mount(el, this.file, this.notePath, { view, from: this.from, to: this.to, original: this.original })); return el;
   }
   destroy(el: HTMLElement): void { this.cleanups.get(el)?.(); this.cleanups.delete(el); }
