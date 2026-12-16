@@ -21,7 +21,7 @@
     "postcss": "8.5.35",
     "typescript": "7.0.2",
     "vite": "^7.3.1",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   },
   "dependencies": {
     "@inkcommons/core": "github:InkCommons/inkcommons-core#f9da9e59cf96672108b5c47c7d57ae1c33491468",
