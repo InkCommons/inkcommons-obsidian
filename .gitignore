@@ -25,6 +25,7 @@
 !/.github/
 !/.github/workflows/
 !/.github/workflows/**
+!/.github/dependabot.yml
 !/vendor/
 !/vendor/mermaid/
 !/vendor/mermaid/**
