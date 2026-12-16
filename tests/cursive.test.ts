@@ -31,6 +31,12 @@ it('mounts only in enabled Live Preview notes and preserves text and cursor', ()
     options = typingOptions({ enabled: true, pen: true, left: true });
     adapter.configure();
     const layer = mount.mock.results[0].value;
+    const range = document.createRange();
+    range.selectNodeContents(view.contentDOM.querySelector('.cm-line')!.firstChild!);
+    const align = mount.mock.calls[0][4]!;
+    expect(align([{ range, tracking: -0.8 }])).toBe(true);
+    expect(view.contentDOM.querySelector<HTMLElement>('.inkcommons-word')?.style.letterSpacing).toBe('-0.8px');
+    expect(view.state.doc.toString()).toBe('École');
     view.dispatch({ changes: { from: 5, insert: 's' }, selection: { anchor: 6 }, userEvent: 'input.type' });
     expect(layer.refresh).toHaveBeenCalledWith(true);
     options = { ...options, animate: false };
@@ -45,4 +51,14 @@ it('mounts only in enabled Live Preview notes and preserves text and cursor', ()
     expect(view.state.doc.toString()).toBe('Écoles');
     expect(view.state.selection.main.head).toBe(6);
   } finally { view.destroy(); }
+});
+
+it('keeps link labels native and ornaments sentence initials by default', () => {
+  for (const input of [undefined, {}, { links: 'true', ornateCapitals: 'bad' }]) {
+    expect(typingOptions(input)).toMatchObject({ links: false, ornateCapitals: 'sentence' });
+  }
+  for (const ornateCapitals of ['sentence', 'word', 'always', 'never']) {
+    const input = { links: true, ornateCapitals };
+    expect(typingOptions(input)).toMatchObject(input);
+  }
 });

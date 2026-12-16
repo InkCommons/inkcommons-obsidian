@@ -693,11 +693,21 @@ class InkSettingsTab extends PluginSettingTab {
     new Setting(containerEl).setName('Show cursive in Live Preview')
       .setDesc('Display typed words as local pen strokes. The note stays editable Markdown.')
       .addToggle(t => t.setValue(typing.enabled).onChange(v => this.plugin.setTyping({ enabled: v })));
+    new Setting(containerEl).setName('Cursive links')
+      .setDesc('Handwrite visible link labels in Live Preview. Keep URLs and Markdown syntax in the regular font.')
+      .addToggle(t => t.setValue(typing.links).onChange(v => this.plugin.setTyping({ links: v })));
     new Setting(containerEl).setName('Animate new letters').setDesc('Respects the system reduced motion setting.')
       .addToggle(t => t.setValue(typing.animate).onChange(v => this.plugin.setTyping({ animate: v })));
     new Setting(containerEl).setName('Writing style').addDropdown(d => d.addOptions({
       everyday: 'Everyday', connected: 'Connected', anglaise: 'Anglaise', ronde: 'Ronde', manuscript: 'Manuscript',
     }).setValue(typing.hand).onChange(v => this.plugin.setTyping({ hand: typingOptions({ hand: v }).hand })));
+    new Setting(containerEl).setName('Ornate capitals')
+      .setDesc('Choose where to add flourishes. By default, the C in ChatGPT can be ornate while GPT stays plain.')
+      .addDropdown(d => d.addOptions({
+        sentence: 'Sentence starts', word: 'Word starts', always: 'Always', never: 'Never',
+      }).setValue(typing.ornateCapitals).onChange(v => this.plugin.setTyping({
+        ornateCapitals: typingOptions({ ornateCapitals: v }).ornateCapitals,
+      })));
     new Setting(containerEl).setName('Pen cursor')
       .setDesc('Show a pen at the insertion point. It follows animated strokes and tilts toward the writing hand.')
       .addToggle(t => t.setValue(typing.pen).onChange(v => this.plugin.setTyping({ pen: v })));

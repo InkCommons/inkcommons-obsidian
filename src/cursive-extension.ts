@@ -1,6 +1,9 @@
-import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view';
+import { RangeSet, StateEffect } from '@codemirror/state';
+import { Decoration, ViewPlugin, type EditorView, type ViewUpdate, type DecorationSet } from '@codemirror/view';
 import { editorInfoField, editorLivePreviewField } from 'obsidian';
-import { mountCursiveTyping, type TypingLayer, type TypingOptions } from './cursive/typing.js';
+import { mountCursiveTyping, type TypingLayer, type TypingOptions, type WordMetric } from './cursive/typing.js';
+
+const setSpacing = StateEffect.define<DecorationSet>();
 
 export function cursiveExtension(settings: () => TypingOptions, unavailable: () => void) {
   const editors = new Set<CursiveView>();
@@ -9,10 +12,31 @@ export function cursiveExtension(settings: () => TypingOptions, unavailable: () 
   class CursiveView {
     private layer?: TypingLayer;
     private file?: string;
+    spacing = Decoration.none;
 
     constructor(private view: EditorView) {
       editors.add(this);
       this.sync();
+    }
+
+    // Let CodeMirror lay out the native text, cursor and links together. Never
+    // wrap text nodes ourselves or move the painted words away from hit targets.
+    private align(metrics: WordMetric[]) {
+      if (this.view.composing || disposed) return false;
+      const marks = [];
+      for (const { range, tracking } of metrics) {
+        const from = this.view.posAtDOM(range.startContainer, range.startOffset);
+        const to = this.view.posAtDOM(range.endContainer, range.endOffset);
+        if (from >= to || this.view.state.sliceDoc(from, to) !== range.toString()) continue;
+        marks.push(Decoration.mark({
+          class: 'inkcommons-word',
+          attributes: { style: 'letter-spacing: ' + tracking + 'px' },
+        }).range(from, to));
+      }
+      const next = Decoration.set(marks, true);
+      if (RangeSet.eq([this.spacing], [next])) return false;
+      this.view.dispatch({ effects: setSpacing.of(next) });
+      return true;
     }
 
     sync(configured = false) {
@@ -24,11 +48,27 @@ export function cursiveExtension(settings: () => TypingOptions, unavailable: () 
         this.layer?.dispose();
         this.layer = undefined;
         this.file = file;
-        if (file) this.layer = mountCursiveTyping(this.view.contentDOM, ':scope > .cm-line', options, unavailable);
+        if (configured && this.spacing.size) this.view.dispatch({ effects: setSpacing.of(Decoration.none) });
+        this.spacing = Decoration.none;
+        if (file) this.layer = mountCursiveTyping(this.view.contentDOM, ':scope > .cm-line', options, unavailable,
+          metrics => this.align(metrics));
       } else if (configured) this.layer?.configure(options);
     }
 
     update(update: ViewUpdate) {
+      if (update.docChanged) {
+        // Re-tokenize edited lines, including joined words and deleted spaces.
+        const dirty: [number, number][] = [];
+        update.changes.iterChangedRanges((a, b) => {
+          dirty.push([update.startState.doc.lineAt(a).from, update.startState.doc.lineAt(b).to]);
+        });
+        this.spacing = this.spacing.update({
+          filter: (from, to) => !dirty.some(([a, b]) => from <= b && to >= a),
+        }).map(update.changes);
+      }
+      for (const tr of update.transactions)
+        for (const effect of tr.effects)
+          if (effect.is(setSpacing)) this.spacing = effect.value;
       this.sync();
       if (update.docChanged || update.viewportChanged)
         this.layer?.refresh(update.transactions.some(t => t.isUserEvent('input.type')));
@@ -42,7 +82,7 @@ export function cursiveExtension(settings: () => TypingOptions, unavailable: () 
   }
 
   return {
-    extension: ViewPlugin.fromClass(CursiveView),
+    extension: ViewPlugin.fromClass(CursiveView, { decorations: instance => instance.spacing }),
     configure() { for (const editor of editors) editor.sync(true); },
     dispose() { disposed = true; for (const editor of editors) editor.destroy(); },
   };

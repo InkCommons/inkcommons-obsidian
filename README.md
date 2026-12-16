@@ -4,12 +4,12 @@ Create handwritten sketches in an Obsidian note with a pen, mouse, or touch. Req
 
 [InkCommons website](https://inkcommons.github.io/) · [InkCommons for Obsidian](https://inkcommons.github.io/obsidian/) · [Obsidian Community listing](https://community.obsidian.md/plugins/inkcommons)
 
-## 0.6.0-beta.2 · Experimental build
+## 0.6.0-beta.3 · Experimental build
 
 Test the complete experimental build in a separate vault. This is a pre-release for desktop testing. The stable channel remains on 0.5.7.
 
 1. Extract the [field notebook](https://github.com/InkCommons/inkcommons-example-vault/releases/download/field-notebook-1/InkCommons-Field-Notebook.zip) and open it as a new vault.
-2. Install and enable BRAT. Choose **Add beta plugin**, enter `InkCommons/inkcommons-obsidian` and select **0.6.0-beta.2** in the version picker. Enable InkCommons.
+2. Install and enable BRAT. Choose **Add beta plugin**, enter `InkCommons/inkcommons-obsidian` and select **0.6.0-beta.3** in the version picker. Enable InkCommons.
 3. Create a note in Live Preview. Run **InkCommons: Toggle cursive typing in Live Preview** and type a sentence. Configure style, writing speed, accents, dots, t bars and the pen cursor in Settings → InkCommons. The text remains ordinary Markdown.
 4. Open **03 LED indicator** in Reading view and click the pencil. Expand **More tools**, use Select to pick the diagram, then click **Mermaid**. Try **Insert image** with a local PNG or JPEG and annotate it.
 
@@ -87,11 +87,15 @@ In **Settings → InkCommons**, choose whether the editor grid is shown and set 
 
 Enable **Settings → InkCommons → Cursive typing → Show cursive in Live Preview**, or use the **Toggle cursive typing in Live Preview** command. The feature starts off. Source mode and reading view keep their usual presentation.
 
+![Live Preview with ornate sentence initials and plain capitals inside ChatGPT](docs/ornate-capitals.png)
+
 - Pick Everyday, Connected, Anglaise, Ronde or Manuscript.
+- Set **Ornate capitals** to **Sentence starts** (default), **Word starts**, **Always** or **Never**. In “ChatGPT répond à Alice. André écrit.”, the C and the A of André are ornate by default. Each editor line starts a new sentence. Automatic wrapping keeps the current context.
+- Turn on **Cursive links** to handwrite visible labels. They use the regular font by default. The editor handles clicks in both modes.
 - Toggle **Animate new letters** and set writing speed from 0.25× to 4×. System reduced motion takes precedence.
 - Choose when to add accents, dots, and lowercase t bars independently. Each can follow the letter, wait for the next lift or wait until the end of the word.
 - Turn on **Pen cursor** to follow the current stroke. **Left-handed writing** changes the pen profile and mirrors the cursor. The cursor also works with static cursive.
 
-Your note remains ordinary Markdown. InkCommons paints supported words locally while you edit. Links, code and properties keep native text. Long or wrapped words and unsupported characters may use native text. Text selection and caret positions follow the underlying editor, so their alignment inside ligatures is approximate. This requires WebAssembly and CSS Custom Highlights. When unavailable the text stays visible.
+Your note remains ordinary Markdown. InkCommons paints supported words locally while you edit. Code, raw URLs and properties keep native text. Long or wrapped words and unsupported characters may use native text. Text selection and caret positions follow the underlying editor, so their alignment inside ligatures is approximate. This requires WebAssembly and CSS Custom Highlights. When unavailable the text stays visible.
 
-This preview includes the generated typing module and declarations from the local InkCommons plugin revision `e826f4459b30667f0a05353b80547fdaa2e0aa78` in `src/cursive`. Refresh the module and base styles from `dist/typing.js`, `dist/types/typing.d.ts` and `typing.css` together. Keep the pen pivot at the tip with the barrel extending down toward the writing hand. The drawing integration keeps its existing dependency pin.
+This preview includes the generated typing module and declarations from the local InkCommons plugin revision `e7bbaf90ec58ca9a3a76e560076c77bc376d4853` in `src/cursive`. Refresh the module and base styles from `dist/typing.js`, `dist/types/typing.d.ts` and `typing.css` together. Keep the pen pivot at the tip with the barrel extending down toward the writing hand. The drawing integration keeps its existing dependency pin.

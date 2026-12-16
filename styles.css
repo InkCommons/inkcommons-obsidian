@@ -80,6 +80,14 @@
 }
 .inkcommons-pen.is-left { transform: rotate(-142deg) }
 .inkcommons-pen[hidden] { display: none }
+/* Keep the editor's original hit target even inside a width adjustment. */
+.inkcommons-typing-host :is(.cm-underline, a[href]) .inkcommons-word {
+  pointer-events: none;
+}
+/* A transparent highlight would otherwise hide the native underline. */
+.inkcommons-typing-host :is(.cm-underline, a[href])::highlight(inkcommons-cursive) {
+  text-decoration: underline var(--link-color, LinkText);
+}
 
 .inkcommons-editor-host { --bg:#f4f6f9; --surface:#fff; --text:#1c2430; --muted:#5a6577; --border:#d6dce5; --accent:#1f5fbf; --accent-contrast:#fff; --danger:#b3261e; --focus:#ffb400; --sel:rgba(31,95,191,.15); --radius:8px; color-scheme:light; }
  {
