@@ -14,4 +14,4 @@ css.walkRules(rule => {
   if (!rule.selectors.length) rule.remove();
 });
 const variables = `${scope} { --bg:#f4f6f9; --surface:#fff; --text:#1c2430; --muted:#5a6577; --border:#d6dce5; --accent:#1f5fbf; --accent-contrast:#fff; --danger:#b3261e; --focus:#ffb400; --sel:rgba(31,95,191,.15); --radius:8px; color-scheme:light; }`;
-writeFileSync('styles.css', readFileSync('styles.base.css', 'utf8') + '\n' + variables + '\n' + css.toString().trimEnd() + '\n');
+writeFileSync('styles.css', readFileSync('styles.base.css', 'utf8') + '\n' + readFileSync('src/cursive/typing.css', 'utf8') + '\n' + variables + '\n' + css.toString().trimEnd() + '\n');

@@ -1,3 +1,5 @@
+import { cursiveExtension } from './cursive-extension';
+import { typingOptions, type TypingOptions } from './cursive/typing.js';
 import { App, Component, Editor, MarkdownRenderChild, MarkdownView, type MarkdownPostProcessorContext, Menu, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder, editorInfoField, setIcon } from 'obsidian';
 import { emptyDrawing, newId, type Drawing, type FreeShape } from '@inkcommons/core';
 import { parseOwned, serialize } from './sketch';
@@ -154,7 +156,16 @@ export default class InkCommonsPlugin extends Plugin {
   }
   private filenameParagraphs = new Set<HTMLElement>();
   private refreshLivePreviews: () => void = () => {};
+  private cursive = cursiveExtension(() => this.settings.typing, () => {
+    new Notice('InkCommons could not display cursive in this window. Your text remains editable.');
+  });
+  async setTyping(change: Partial<TypingOptions>): Promise<void> {
+    this.settings.typing = typingOptions({ ...this.settings.typing, ...change });
+    this.cursive.configure();
+    await this.persistSettings();
+  }
   onunload(): void {
+    this.cursive.dispose();
     this.newEditor?.abort();
     for (const paragraph of this.filenameParagraphs) paragraph.classList.remove('inkcommons-hidden-filename');
     this.filenameParagraphs.clear();
@@ -169,7 +180,7 @@ export default class InkCommonsPlugin extends Plugin {
     const saved = loaded && typeof loaded === 'object' && !Array.isArray(loaded) ? loaded as Partial<InkSettings> : {};
     const stored = saved.editorData && typeof saved.editorData === 'object' && !Array.isArray(saved.editorData) ? saved.editorData : {};
     const editorData = Object.fromEntries(Object.entries(stored).filter(([key, value]) => key !== '__proto__' && typeof value === 'string'));
-    this.settings = { ...DEFAULT_SETTINGS, ...saved, editorData };
+    this.settings = { ...DEFAULT_SETTINGS, ...saved, editorData, typing: typingOptions(saved.typing) };
     if (typeof this.settings.fixedFolder !== 'string') this.settings.fixedFolder = DEFAULT_SETTINGS.fixedFolder;
     if (typeof this.settings.relativeFolder !== 'string') this.settings.relativeFolder = DEFAULT_SETTINGS.relativeFolder;
     if (!['obsidian', 'fixed', 'relative'].includes(this.settings.folderMode)) this.settings.folderMode = 'obsidian';
@@ -201,6 +212,9 @@ export default class InkCommonsPlugin extends Plugin {
     }, () => this.settings.showFilename);
     this.refreshLivePreviews = live.refresh;
     this.registerEditorExtension(live.extension);
+    this.registerEditorExtension(this.cursive.extension);
+    this.addCommand({ id: 'toggle-cursive-typing', name: 'Toggle cursive typing in Live Preview',
+      callback: () => this.setTyping({ enabled: !this.settings.typing.enabled }) });
     if (this.app.metadataCache?.on) this.registerEvent(this.app.metadataCache.on('changed', () => live.refresh()));
     if (this.app.vault?.on) this.registerEvent(this.app.vault.on('modify', () => live.refresh()));
     this.addSettingTab(new InkSettingsTab(this.app, this));
@@ -673,6 +687,24 @@ class InkSettingsTab extends PluginSettingTab {
   constructor(app: App, private plugin: InkCommonsPlugin) { super(app, plugin); }
   display(): void {
     const { containerEl } = this; containerEl.empty();
+    const typing = this.plugin.settings.typing;
+    new Setting(containerEl).setName('Cursive typing').setHeading();
+    new Setting(containerEl).setName('Show cursive in Live Preview')
+      .setDesc('Display typed words as local pen strokes. The note stays editable Markdown.')
+      .addToggle(t => t.setValue(typing.enabled).onChange(v => this.plugin.setTyping({ enabled: v })));
+    new Setting(containerEl).setName('Animate new letters').setDesc('Respects the system reduced motion setting.')
+      .addToggle(t => t.setValue(typing.animate).onChange(v => this.plugin.setTyping({ animate: v })));
+    new Setting(containerEl).setName('Writing style').addDropdown(d => d.addOptions({
+      everyday: 'Everyday', connected: 'Connected', anglaise: 'Anglaise', ronde: 'Ronde', manuscript: 'Manuscript',
+    }).setValue(typing.hand).onChange(v => this.plugin.setTyping({ hand: typingOptions({ hand: v }).hand })));
+    new Setting(containerEl).setName('Pen cursor')
+      .setDesc('Show a pen at the insertion point. It follows animated strokes and tilts toward the writing hand.')
+      .addToggle(t => t.setValue(typing.pen).onChange(v => this.plugin.setTyping({ pen: v })));
+    new Setting(containerEl).setName('Left-handed writing')
+      .addToggle(t => t.setValue(typing.left).onChange(v => this.plugin.setTyping({ left: v })));
+    new Setting(containerEl).setName('Writing speed').addSlider(s => s.setLimits(0.25, 4, 0.25)
+      .setValue(typing.speed).setDynamicTooltip().onChange(v => this.plugin.setTyping({ speed: v })));
+    new Setting(containerEl).setName('Drawings').setHeading();
     new Setting(containerEl).setName('Show sketch filenames').setDesc('Display standalone filename links above their drawing. Links with custom text or surrounding text stay visible.').addToggle(toggle => toggle
       .setValue(this.plugin.settings.showFilename)
       .onChange(async value => { this.plugin.setShowFilename(value); await this.plugin.persistSettings(); }));
