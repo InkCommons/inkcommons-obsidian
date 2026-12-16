@@ -30,6 +30,6 @@ const hashes = scripts.map(script => "'sha256-" + digest(script).digest('base64'
 const policy = `default-src 'none'; script-src ${hashes}; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; font-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`;
 const body = scripts.map(script => '<script>' + script + '</script>').join('');
 const page = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><title>Diagram renderer</title><body>${body}</body>`;
-if (digest(page).digest('hex') !== '36bc1c4d6e81cf2b975567b33f3fcb82ce806739941745b76ffdee510d49d200')
+if (digest(page).digest('hex') !== '7c515efb466139ed35a2653a0e632d306c14ab3f25a0dedddf747ce2238945ea')
   throw new Error('Unexpected renderer bytes. Check the Mermaid lock and the frame source.');
 writeFileSync('vendor/mermaid/renderer.html', page);

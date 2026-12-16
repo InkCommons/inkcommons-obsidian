@@ -16,7 +16,7 @@
     "@types/node": "26.6.12",
     "esbuild": "0.28.2",
     "jsdom": "^31.3.0",
-    "mermaid": "12.0.0",
+    "mermaid": "12.4.1",
     "obsidian": "1.16.0",
     "postcss": "8.5.35",
     "typescript": "7.0.2",

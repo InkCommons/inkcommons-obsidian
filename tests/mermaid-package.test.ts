@@ -7,7 +7,7 @@ import rendererHtml from '../vendor/mermaid/renderer.html?raw';
 afterEach(() => vi.unstubAllGlobals());
 
 it('embeds the exact vetted renderer page', () => {
-  expect(createHash('sha256').update(rendererHtml, 'utf8').digest('hex')).toBe('36bc1c4d6e81cf2b975567b33f3fcb82ce806739941745b76ffdee510d49d200');
+  expect(createHash('sha256').update(rendererHtml, 'utf8').digest('hex')).toBe('7c515efb466139ed35a2653a0e632d306c14ab3f25a0dedddf747ce2238945ea');
 });
 
 it('rejects a modified page before creating a frame', async () => {
