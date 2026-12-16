@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.2] - 2026-12-16
+
+- Add a sample vault with a pressure-sensitive handwriting example.
+- Add screenshots and an animated replay to the README.
+
 ## [0.5.1] - 2026-12-16
 
 - Load editor styles from the plugin stylesheet, scoped to the editor.
