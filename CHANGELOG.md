@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.6] - 2026-12-16
+
+- Restore actions to remove a standard sketch link, optionally moving its file to the trash after confirmation.
+- Support these actions in reading view and Live Preview, while refusing stale note or attachment changes.
+
 ## [0.5.5] - 2026-12-16
 
 - Show standalone InkML links in Live Preview, exposing the link when its line is selected.

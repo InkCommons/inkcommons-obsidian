@@ -20,7 +20,22 @@ vi.mock('obsidian', async () => {
   }
   class MarkdownRenderChild { constructor(public containerEl: HTMLElement) {} }
   class Component { load() {} unload() {} addChild() {} }
-  return { Plugin, Component, editorInfoField, editorLivePreviewField, TFile, TFolder: class {}, MarkdownRenderChild, MarkdownView: class {}, Modal: class {}, Notice: class {}, PluginSettingTab: class {}, Setting: class {}, Menu: class {}, setIcon: () => {} };
+  class Modal {
+    titleEl = document.createElement('h2'); contentEl = document.createElement('div');
+    constructor(public app: any) {}
+    open() { document.body.append(this.titleEl, this.contentEl); (this as any).onOpen(); }
+    close() { (this as any).onClose(); this.titleEl.remove(); this.contentEl.remove(); }
+  }
+  class Menu {
+    static last: Menu; items: any[] = [];
+    addItem(callback: (item: any) => void) {
+      const item: any = { title: '', callback: null, setTitle(value: string) { this.title = value; return this; }, setIcon() { return this; }, onClick(value: any) { this.callback = value; return this; } };
+      callback(item); this.items.push(item); return this;
+    }
+    showAtPosition() { Menu.last = this; } showAtMouseEvent() { Menu.last = this; }
+  }
+  class Notice { static messages: string[] = []; constructor(message: string) { Notice.messages.push(message); } }
+  return { Plugin, Component, editorInfoField, editorLivePreviewField, TFile, TFolder: class {}, MarkdownRenderChild, MarkdownView: class {}, Modal, Notice, PluginSettingTab: class {}, Setting: class {}, Menu, setIcon: () => {} };
 });
 vi.mock('../src/extended-editor', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/extended-editor')>(),
@@ -36,6 +51,92 @@ beforeAll(() => {
 });
 
 describe('standard InkML references', () => {
+  it('offers link and file removal for an empty sketch', async () => {
+    const { default: Plugin } = await import('../src/main');
+    const { Menu } = await import('obsidian');
+    const { emptyDrawing } = await import('@inkcommons/core');
+    const { serialize } = await import('../src/sketch');
+    const xml = serialize(emptyDrawing());
+    const plugin = new Plugin({} as any, {} as any) as any;
+    const box = document.createElement('div'), remove = vi.fn(async () => {});
+    await plugin.renderStandardInk(box, { addChild: () => {} }, xml, vi.fn(), remove);
+    expect(box.textContent).toContain('empty');
+    box.querySelector<HTMLButtonElement>('button[aria-label="More drawing actions"]')!.click();
+    const menu = (Menu as any).last;
+    menu.items.find((item: any) => item.title === 'Remove from note and delete file').callback();
+    expect(remove).toHaveBeenCalledWith(true, xml);
+  });
+  it('removes the selected link among identical links in reading view and keeps the file', async () => {
+    const { default: Plugin } = await import('../src/main');
+    const { TFile, Menu } = await import('obsidian');
+    const xml = readFileSync('docs/example-vault/pressure-demo.inkml', 'utf8');
+    const note = new (TFile as any)('notes/note.md', 'md'), file = new (TFile as any)('notes/pressure-demo.inkml', 'inkml');
+    const raw = '[[pressure-demo.inkml]]'; let text = `First ${raw}\nSecond ${raw}`;
+    const first = text.indexOf(raw), second = text.lastIndexOf(raw);
+    const references = [first, second].map((offset, line) => ({ link: file.name, original: raw, position: { start: { offset, line }, end: { offset: offset + raw.length, line } } }));
+    const trash = vi.fn();
+    const app = {
+      vault: { getAbstractFileByPath: (path: string) => path === note.path ? note : file, read: vi.fn(async (value: any) => value === note ? text : xml), process: vi.fn(async (_file: any, fn: (s: string) => string) => { text = fn(text); }) },
+      metadataCache: { getFileCache: () => ({ links: references }), getFirstLinkpathDest: () => file }, fileManager: { trashFile: trash },
+    };
+    const plugin = new Plugin(app as any, {} as any) as any; await plugin.onload();
+    const ctx = { sourcePath: note.path, addChild: () => {}, getSectionInfo: () => ({ lineStart: 0, lineEnd: 1 }) };
+    const section = document.createElement('div');
+    section.innerHTML = `<p>First <a class="internal-link" data-href="${file.name}">${file.name}</a></p><p>Second <a class="internal-link" data-href="${file.name}">${file.name}</a></p>`;
+    await plugin.postprocessor(section, ctx);
+    const menuButtons = section.querySelectorAll<HTMLButtonElement>('.inkcommons-preview button[aria-label="More drawing actions"]');
+    expect(menuButtons).toHaveLength(2); menuButtons[1].click();
+    const menu = (Menu as any).last;
+    expect(menu.items.map((item: any) => item.title)).toContain('Remove from note and delete file');
+    menu.items.find((item: any) => item.title === 'Remove from note').callback();
+    await vi.waitFor(() => expect(text).toBe(`First ${raw}\nSecond `));
+    expect(trash).not.toHaveBeenCalled();
+  });
+  it('confirms file deletion and leaves it untouched when cancelled or changed', async () => {
+    const { default: Plugin } = await import('../src/main');
+    const { TFile, Notice } = await import('obsidian');
+    const file = new (TFile as any)('notes/pressure-demo.inkml', 'inkml');
+    const read = vi.fn(async () => 'original'), trash = vi.fn(async () => true), remove = vi.fn(async () => {});
+    const app = { vault: { read, getAbstractFileByPath: () => file }, fileManager: { trashFile: trash } };
+    const plugin = new Plugin(app as any, {} as any) as any;
+    const cancel = plugin.removeAttachment(file, 'original', true, async () => remove);
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Other notes may also refer'));
+    [...document.querySelectorAll('button')].find(button => button.textContent === 'Cancel')!.click(); await cancel;
+    expect(remove).not.toHaveBeenCalled(); expect(trash).not.toHaveBeenCalled();
+    const renamed = plugin.removeAttachment(file, 'original', true, async () => remove);
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Remove and delete'));
+    file.path = 'notes/renamed.inkml';
+    [...document.querySelectorAll('button')].find(button => button.textContent === 'Remove and delete')!.click(); await renamed;
+    expect(remove).not.toHaveBeenCalled(); expect(trash).not.toHaveBeenCalled();
+    file.path = 'notes/pressure-demo.inkml';
+    const confirmed = plugin.removeAttachment(file, 'original', true, async () => remove);
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Remove and delete'));
+    [...document.querySelectorAll('button')].find(button => button.textContent === 'Remove and delete')!.click(); await confirmed;
+    expect(remove).toHaveBeenCalledOnce(); expect(trash).toHaveBeenCalledWith(file);
+    read.mockResolvedValueOnce('original').mockResolvedValueOnce('changed'); trash.mockClear(); remove.mockClear();
+    const changed = plugin.removeAttachment(file, 'original', true, async () => remove);
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Remove and delete'));
+    [...document.querySelectorAll('button')].find(button => button.textContent === 'Remove and delete')!.click(); await changed;
+    expect(remove).toHaveBeenCalledOnce(); expect(trash).not.toHaveBeenCalled();
+    expect((Notice as any).messages.at(-1)).toContain('link was removed, but the file changed');
+  });
+  it('updates the live editor without touching another identical link, and rejects stale notes', async () => {
+    const { default: Plugin } = await import('../src/main');
+    const { EditorState } = await import('@codemirror/state');
+    const { TFile, editorInfoField } = await import('obsidian');
+    const note = new (TFile as any)('notes/note.md', 'md');
+    const link = '[[pressure-demo.inkml]]', text = `First ${link}\nSecond ${link}`;
+    const from = text.lastIndexOf(link), to = from + link.length;
+    const view = { state: EditorState.create({ doc: text, extensions: [editorInfoField.init(() => ({ file: note } as any))] }), dispatch(change: any) { this.state = this.state.update(change).state; } };
+    const plugin = new Plugin({} as any, {} as any) as any;
+    const reference = { view, from, to, original: link };
+    const remove = await plugin.prepareLiveRemoval(reference, note.path); await remove();
+    expect(view.state.doc.toString()).toBe(`First ${link}\nSecond `);
+    view.state = EditorState.create({ doc: text, extensions: [editorInfoField.init(() => ({ file: note } as any))] });
+    const stale = await plugin.prepareLiveRemoval(reference, note.path);
+    view.dispatch({ changes: { from: 0, insert: 'changed ' } });
+    await expect(stale()).rejects.toThrow('note changed');
+  });
   it('creates live-preview widgets only for unchanged standalone links away from the cursor', async () => {
     const { EditorState } = await import('@codemirror/state');
     const { TFile, editorInfoField, editorLivePreviewField } = await import('obsidian');

@@ -1,4 +1,4 @@
-import { App, Component, Editor, MarkdownRenderChild, MarkdownView, type MarkdownPostProcessorContext, Menu, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder, setIcon } from 'obsidian';
+import { App, Component, Editor, MarkdownRenderChild, MarkdownView, type MarkdownPostProcessorContext, Menu, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder, editorInfoField, setIcon } from 'obsidian';
 import { emptyDrawing, newId, type Drawing, type FreeShape } from '@inkcommons/core';
 import { parseOwned, serialize } from './sketch';
 import { ReplayControls } from './replay-controls';
@@ -12,7 +12,8 @@ import { surface, render } from './surface';
 import { prepareNewDrawing } from './new-drawing';
 import { requireSafeSvg } from './safe-svg';
 import { replaceInlineInkml } from './inline-ink';
-import { createInkLivePreview } from './live-preview';
+import { createInkLivePreview, type LiveInkReference } from './live-preview';
+import { removeLinkAt } from './link-removal';
 
 
 class SketchModal extends Modal {
@@ -104,6 +105,22 @@ class FlattenChoiceModal extends Modal {
   onClose(): void { this.contentEl.empty(); this.complete(this.result); }
 }
 
+class DeleteAttachmentModal extends Modal {
+  private confirmed = false;
+  constructor(app: App, private complete: (confirmed: boolean) => void) { super(app); }
+  onOpen(): void {
+    this.titleEl.setText('Remove sketch and delete file?');
+    this.contentEl.createEl('p', { text: 'This removes the link from this note and moves the attachment to the trash. Other notes may also refer to the file.' });
+    const buttons = this.contentEl.createDiv('inkcommons-sketch-actions');
+    buttons.createEl('button', { text: 'Cancel' }).onclick = () => this.close();
+    buttons.createEl('button', { text: 'Remove and delete', cls: 'mod-warning' }).onclick = () => { this.confirmed = true; this.close(); };
+  }
+  onClose(): void { this.contentEl.empty(); this.complete(this.confirmed); }
+}
+
+type RemoveAttachment = (deleteFile: boolean, original: string) => Promise<void>;
+type PrepareReferenceRemoval = () => Promise<() => Promise<void>>;
+
 export default class InkCommonsPlugin extends Plugin {
   settings: InkSettings = { ...DEFAULT_SETTINGS };
   private newEditor: AbortController | null = null;
@@ -128,7 +145,7 @@ export default class InkCommonsPlugin extends Plugin {
     if (typeof this.settings.cropPreview !== 'boolean') this.settings.cropPreview = true;
     if (!Number.isFinite(this.settings.cropPadding) || this.settings.cropPadding < 0 || this.settings.cropPadding > 200) this.settings.cropPadding = 20;
     if (!Number.isFinite(this.settings.gridStepMm) || this.settings.gridStepMm < 1 || this.settings.gridStepMm > 100) this.settings.gridStepMm = 5;
-    const live = createInkLivePreview(this.app, (box, file, notePath) => {
+    const live = createInkLivePreview(this.app, (box, file, notePath, reference) => {
       let disposed = false;
       const component = new Component(); component.load();
       box.textContent = 'Loading sketch…'; box.setAttribute('role', 'status');
@@ -143,7 +160,7 @@ export default class InkCommonsPlugin extends Plugin {
               if (disposed || current !== original) throw new Error('The sketch changed or the preview closed.');
               return updated;
             });
-          });
+          }, (deleteFile, original) => this.removeAttachment(file, original, deleteFile, () => this.prepareLiveRemoval(reference, notePath)));
         } catch (error) { if (!disposed) box.textContent = `InkCommons: ${error instanceof Error ? error.message : String(error)}`; }
       })();
       return () => { disposed = true; component.unload(); };
@@ -219,8 +236,9 @@ export default class InkCommonsPlugin extends Plugin {
             return updated;
           });
         };
-        if (!isInk) await this.renderStandardSvg(box, ctx, source, save);
-        else await this.renderStandardInk(box, ctx, source, save);
+        const remove: RemoveAttachment = (deleteFile, original) => this.removeAttachment(file, original, deleteFile, () => this.prepareReadingRemoval(el, link, ctx, file));
+        if (!isInk) await this.renderStandardSvg(box, ctx, source, save, remove);
+        else await this.renderStandardInk(box, ctx, source, save, remove);
         if (disposed) continue;
         const label = link.textContent?.trim() ?? '';
         let decodedTarget = target;
@@ -388,7 +406,7 @@ export default class InkCommonsPlugin extends Plugin {
       } catch (error) { box.setText(`InkCommons: ${error instanceof Error ? error.message : String(error)}`); }
     });
   }
-  private async renderStandardInk(box: HTMLElement, ctx: MarkdownPostProcessorContext, initial: string, save: (original: string, updated: string) => Promise<void>): Promise<void> {
+  private async renderStandardInk(box: HTMLElement, ctx: MarkdownPostProcessorContext, initial: string, save: (original: string, updated: string) => Promise<void>, remove?: RemoveAttachment): Promise<void> {
     let source = initial;
     let replay: ReplayControls | null = null;
     let editor: AbortController | null = null;
@@ -415,7 +433,8 @@ export default class InkCommonsPlugin extends Plugin {
         replay = new ReplayControls(box.createDiv('inkcommons-replay'), drawing, current => render(svg, current), setIcon);
       }
       if (!canonical) box.createEl('p', { text: 'Preview only: this InkML contains data that cannot safely be rewritten.', cls: 'inkcommons-warning' });
-      else {
+      if (remove) this.addStandardActions(box, canonical ? () => { void edit(); } : null, deleteFile => { void remove(deleteFile, source); });
+      else if (canonical) {
         const button = box.createEl('button', { cls: 'clickable-icon inkcommons-icon-button', attr: { 'aria-label': 'Edit drawing', title: 'Edit drawing' } });
         setIcon(button, 'pencil');
         button.addEventListener('click', () => { void edit(); });
@@ -448,7 +467,7 @@ export default class InkCommonsPlugin extends Plugin {
     };
     try { show(); } catch (error) { box.setText(`InkCommons: ${error instanceof Error ? error.message : String(error)}`); }
   }
-  private async renderStandardSvg(box: HTMLElement, ctx: MarkdownPostProcessorContext, initial: string, save: (original: string, updated: string) => Promise<void>): Promise<void> {
+  private async renderStandardSvg(box: HTMLElement, ctx: MarkdownPostProcessorContext, initial: string, save: (original: string, updated: string) => Promise<void>, remove?: RemoveAttachment): Promise<void> {
     let source = initial, previewUrl: string | null = null;
     let editor: AbortController | null = null, disposed = false;
     ctx.addChild(new class extends MarkdownRenderChild {
@@ -465,8 +484,11 @@ export default class InkCommonsPlugin extends Plugin {
       previewUrl = URL.createObjectURL(new Blob([picture], { type: 'image/svg+xml' }));
       box.createEl('img', { attr: { src: previewUrl, alt: 'Drawing' } });
       box.createEl('p', { text: 'Replay is not yet available for composite drawings.', cls: 'inkcommons-warning' });
-      const button = box.createEl('button', { cls: 'clickable-icon inkcommons-icon-button', attr: { 'aria-label': 'Edit drawing', title: 'Edit drawing' } });
-      setIcon(button, 'pencil'); button.addEventListener('click', () => { void edit(); });
+      if (remove) this.addStandardActions(box, () => { void edit(); }, deleteFile => { void remove(deleteFile, source); });
+      else {
+        const button = box.createEl('button', { cls: 'clickable-icon inkcommons-icon-button', attr: { 'aria-label': 'Edit drawing', title: 'Edit drawing' } });
+        setIcon(button, 'pencil'); button.addEventListener('click', () => { void edit(); });
+      }
     };
     const edit = async (): Promise<void> => {
       if (editor || disposed) return;
@@ -484,6 +506,68 @@ export default class InkCommonsPlugin extends Plugin {
       finally { editor = null; }
     };
     try { await show(); } catch (error) { if (!disposed) box.setText(`InkCommons: ${error instanceof Error ? error.message : String(error)}`); }
+  }
+  private addStandardActions(box: HTMLElement, edit: (() => void) | null, remove: (deleteFile: boolean) => void): void {
+    const makeMenu = (): Menu => {
+      const menu = new Menu();
+      if (edit) menu.addItem(item => item.setTitle('Edit drawing').setIcon('pencil').onClick(edit));
+      menu.addItem(item => item.setTitle('Remove from note').setIcon('unlink').onClick(() => remove(false)));
+      menu.addItem(item => item.setTitle('Remove from note and delete file').setIcon('trash').onClick(() => remove(true)));
+      return menu;
+    };
+    const more = (button: HTMLButtonElement): void => { const rect = button.getBoundingClientRect(); makeMenu().showAtPosition({ x: rect.left, y: rect.bottom }, button.ownerDocument); };
+    box.oncontextmenu = event => { event.preventDefault(); event.stopPropagation(); makeMenu().showAtMouseEvent(event); };
+    box.appendChild(createSketchActions(edit, more, setIcon));
+  }
+  private resolveSketchLink(target: string, notePath: string): TFile | null {
+    const first = this.app.metadataCache.getFirstLinkpathDest(target, notePath);
+    if (first) return first;
+    try { return this.app.metadataCache.getFirstLinkpathDest(decodeURIComponent(target), notePath); } catch { return null; }
+  }
+  private async prepareReadingRemoval(el: HTMLElement, link: HTMLAnchorElement, ctx: MarkdownPostProcessorContext, file: TFile): Promise<() => Promise<void>> {
+    const note = this.app.vault.getAbstractFileByPath(ctx.sourcePath), section = ctx.getSectionInfo(el);
+    if (!(note instanceof TFile) || !section) throw new Error('Cannot locate this link in the note. Reopen it and try again.');
+    const matches = (this.app.metadataCache.getFileCache(note)?.links ?? []).filter(ref =>
+      ref.position.start.line >= section.lineStart && ref.position.end.line <= section.lineEnd && this.resolveSketchLink(ref.link, note.path)?.path === file.path)
+      .sort((a, b) => a.position.start.offset - b.position.start.offset);
+    const anchors = Array.from(el.querySelectorAll<HTMLAnchorElement>('a.internal-link')).filter(anchor => {
+      if (anchor.closest('.inkcommons-preview')) return false;
+      const target = anchor.getAttribute('data-href') || anchor.getAttribute('href') || '';
+      return this.resolveSketchLink(target, note.path)?.path === file.path;
+    });
+    const index = anchors.indexOf(link);
+    if (index < 0 || matches.length !== anchors.length || !matches[index]) throw new Error('Cannot identify this link safely. Reopen the note and try again.');
+    const reference = matches[index], from = reference.position.start.offset, to = reference.position.end.offset;
+    const snapshot = await this.app.vault.read(note);
+    removeLinkAt(snapshot, snapshot, from, to, reference.original);
+    return async () => { await this.app.vault.process(note, text => removeLinkAt(text, snapshot, from, to, reference.original)); };
+  }
+  private async prepareLiveRemoval(reference: LiveInkReference, notePath: string): Promise<() => Promise<void>> {
+    const { view, from, to, original } = reference;
+    if (view.state.field(editorInfoField, false)?.file?.path !== notePath) throw new Error('The active note changed.');
+    const snapshot = view.state.doc.toString();
+    removeLinkAt(snapshot, snapshot, from, to, original);
+    return async () => {
+      if (view.state.field(editorInfoField, false)?.file?.path !== notePath) throw new Error('The active note changed.');
+      removeLinkAt(view.state.doc.toString(), snapshot, from, to, original);
+      view.dispatch({ changes: { from, to, insert: '' } });
+    };
+  }
+  private async removeAttachment(file: TFile, original: string, deleteFile: boolean, prepare: PrepareReferenceRemoval): Promise<void> {
+    try {
+      const expectedPath = file.path;
+      const removeReference = await prepare();
+      if (deleteFile && !await new Promise<boolean>(resolve => new DeleteAttachmentModal(this.app, resolve).open())) return;
+      if (file.path !== expectedPath || this.app.vault.getAbstractFileByPath(expectedPath) !== file) throw new Error('The sketch was moved or replaced. Reopen the note before removing it.');
+      if (await this.app.vault.read(file) !== original) throw new Error('The sketch changed. Reopen the note before removing it.');
+      await removeReference();
+      if (deleteFile) {
+        if (file.path !== expectedPath || this.app.vault.getAbstractFileByPath(expectedPath) !== file || await this.app.vault.read(file) !== original) throw new Error('The link was removed, but the file changed or moved and was not deleted.');
+        try { if (!await this.app.fileManager.trashFile(file)) throw new Error('File was not removed.'); }
+        catch { throw new Error('The link was removed, but the file could not be deleted.'); }
+      }
+      new Notice(deleteFile ? 'Sketch link removed and file deleted.' : 'Sketch link removed; the file was kept.');
+    } catch (error) { new Notice(`InkCommons: ${error instanceof Error ? error.message : String(error)}`, 10000); }
   }
   private async createSketch(editor: Editor, view: MarkdownView): Promise<void> {
     const note = view.file;

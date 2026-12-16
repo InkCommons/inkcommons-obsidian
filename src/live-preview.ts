@@ -2,21 +2,23 @@ import { App, TFile, editorInfoField, editorLivePreviewField } from 'obsidian';
 import { StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet } from '@codemirror/view';
 
+export interface LiveInkReference { view: EditorView; from: number; to: number; original: string }
+
 /** A widget owns its asynchronous preview and disposes it when CodeMirror removes it. */
 class InkWidget extends WidgetType {
   private cleanups = new WeakMap<HTMLElement, () => void>();
-  constructor(private file: TFile, private notePath: string, private revision: number, private mount: (el: HTMLElement, file: TFile, notePath: string) => () => void) { super(); }
-  eq(other: InkWidget): boolean { return this.file.path === other.file.path && this.notePath === other.notePath && this.revision === other.revision; }
+  constructor(private file: TFile, private notePath: string, private revision: number, private from: number, private to: number, private original: string, private mount: (el: HTMLElement, file: TFile, notePath: string, reference: LiveInkReference) => () => void) { super(); }
+  eq(other: InkWidget): boolean { return this.file.path === other.file.path && this.notePath === other.notePath && this.revision === other.revision && this.from === other.from && this.to === other.to && this.original === other.original; }
   toDOM(view: EditorView): HTMLElement {
     const el = view.dom.ownerDocument.createElement('div'); el.className = 'inkcommons-live-widget';
-    this.cleanups.set(el, this.mount(el, this.file, this.notePath)); return el;
+    this.cleanups.set(el, this.mount(el, this.file, this.notePath, { view, from: this.from, to: this.to, original: this.original })); return el;
   }
   destroy(el: HTMLElement): void { this.cleanups.get(el)?.(); this.cleanups.delete(el); }
   ignoreEvent(): boolean { return true; }
 }
 
 /** Standalone links only: retain normal editing for inline links, code blocks and ambiguous cache entries. */
-export function createInkLivePreview(app: App, mount: (el: HTMLElement, file: TFile, notePath: string) => () => void, showFilename: () => boolean): { extension: Extension; refresh: () => void } {
+export function createInkLivePreview(app: App, mount: (el: HTMLElement, file: TFile, notePath: string, reference: LiveInkReference) => () => void, showFilename: () => boolean): { extension: Extension; refresh: () => void } {
   const refreshEffect = StateEffect.define<null>();
   const views = new Set<EditorView>();
   const build = (state: EditorState): DecorationSet => {
@@ -39,7 +41,7 @@ export function createInkLivePreview(app: App, mount: (el: HTMLElement, file: TF
       if (!(file instanceof TFile) || file.extension.toLowerCase() !== 'inkml') continue;
       const label = reference.displayText;
       const isFilename = !label || [file.name, file.basename, file.path, reference.link].includes(label);
-      const widget = new InkWidget(file, note.path, file.stat.mtime, mount);
+      const widget = new InkWidget(file, note.path, file.stat.mtime, start, end, reference.original, mount);
       if (showFilename() || !isFilename) ranges.push(Decoration.widget({ widget, block: true, side: 1 }).range(line.to));
       else ranges.push(Decoration.replace({ widget, block: true }).range(line.from, line.to));
     }
