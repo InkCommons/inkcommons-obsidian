@@ -1,4 +1,4 @@
-import { App, Editor, MarkdownRenderChild, MarkdownView, type MarkdownPostProcessorContext, Menu, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder, setIcon } from 'obsidian';
+import { App, Component, Editor, MarkdownRenderChild, MarkdownView, type MarkdownPostProcessorContext, Menu, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder, setIcon } from 'obsidian';
 import { emptyDrawing, newId, type Drawing, type FreeShape } from '@inkcommons/core';
 import { parseOwned, serialize } from './sketch';
 import { ReplayControls } from './replay-controls';
@@ -12,6 +12,7 @@ import { surface, render } from './surface';
 import { prepareNewDrawing } from './new-drawing';
 import { requireSafeSvg } from './safe-svg';
 import { replaceInlineInkml } from './inline-ink';
+import { createInkLivePreview } from './live-preview';
 
 
 class SketchModal extends Modal {
@@ -106,15 +107,51 @@ class FlattenChoiceModal extends Modal {
 export default class InkCommonsPlugin extends Plugin {
   settings: InkSettings = { ...DEFAULT_SETTINGS };
   private newEditor: AbortController | null = null;
-  onunload(): void { this.newEditor?.abort(); }
+  private filenameParagraphs = new Set<HTMLElement>();
+  private refreshLivePreviews: () => void = () => {};
+  onunload(): void {
+    this.newEditor?.abort();
+    for (const paragraph of this.filenameParagraphs) paragraph.classList.remove('inkcommons-hidden-filename');
+    this.filenameParagraphs.clear();
+  }
+  setShowFilename(show: boolean): void {
+    this.settings.showFilename = show;
+    for (const paragraph of this.filenameParagraphs) paragraph.classList.toggle('inkcommons-hidden-filename', !show);
+    this.refreshLivePreviews();
+  }
   async onload(): Promise<void> {
     this.settings = { ...DEFAULT_SETTINGS, ...await this.loadData() };
     if (!['obsidian', 'fixed', 'relative'].includes(this.settings.folderMode)) this.settings.folderMode = 'obsidian';
     if (!['ask', 'copy', 'overwrite'].includes(this.settings.flattenMode)) this.settings.flattenMode = 'ask';
     if (typeof this.settings.gridVisible !== 'boolean') this.settings.gridVisible = true;
+    if (typeof this.settings.showFilename !== 'boolean') this.settings.showFilename = false;
     if (typeof this.settings.cropPreview !== 'boolean') this.settings.cropPreview = true;
     if (!Number.isFinite(this.settings.cropPadding) || this.settings.cropPadding < 0 || this.settings.cropPadding > 200) this.settings.cropPadding = 20;
     if (!Number.isFinite(this.settings.gridStepMm) || this.settings.gridStepMm < 1 || this.settings.gridStepMm > 100) this.settings.gridStepMm = 5;
+    const live = createInkLivePreview(this.app, (box, file, notePath) => {
+      let disposed = false;
+      const component = new Component(); component.load();
+      box.textContent = 'Loading sketch…'; box.setAttribute('role', 'status');
+      const context = { sourcePath: notePath, addChild: (child: MarkdownRenderChild) => component.addChild(child) } as unknown as MarkdownPostProcessorContext;
+      void (async () => {
+        try {
+          const source = await this.app.vault.read(file);
+          if (disposed) return;
+          box.removeAttribute('role'); box.classList.add('inkcommons-preview');
+          await this.renderStandardInk(box, context, source, async (original, updated) => {
+            await this.app.vault.process(file, current => {
+              if (disposed || current !== original) throw new Error('The sketch changed or the preview closed.');
+              return updated;
+            });
+          });
+        } catch (error) { if (!disposed) box.textContent = `InkCommons: ${error instanceof Error ? error.message : String(error)}`; }
+      })();
+      return () => { disposed = true; component.unload(); };
+    }, () => this.settings.showFilename);
+    this.refreshLivePreviews = live.refresh;
+    this.registerEditorExtension(live.extension);
+    if (this.app.metadataCache?.on) this.registerEvent(this.app.metadataCache.on('changed', () => live.refresh()));
+    if (this.app.vault?.on) this.registerEvent(this.app.vault.on('modify', () => live.refresh()));
     this.addSettingTab(new InkSettingsTab(this.app, this));
     this.addCommand({ id: 'new-sketch', name: 'Create handwritten sketch', editorCallback: (editor, view) => {
       if (view instanceof MarkdownView) void this.createSketch(editor, view);
@@ -147,25 +184,54 @@ export default class InkCommonsPlugin extends Plugin {
         }
         if (!(file instanceof TFile) || !['inkml', 'svg'].includes(file.extension.toLowerCase())) continue;
         link.dataset.inkcommonsProcessed = 'true';
+        const parent = link.closest('p') || link;
+        const box = el.ownerDocument.createElement('div'); box.className = 'inkcommons-preview';
+        const isInk = file.extension.toLowerCase() === 'inkml';
+        let disposed = false;
+        const paragraphs = this.filenameParagraphs;
+        const track = (): void => {
+          ctx.addChild(new class extends MarkdownRenderChild {
+            onunload(): void { disposed = true; parent.classList.remove('inkcommons-hidden-filename'); paragraphs.delete(parent); delete link.dataset.inkcommonsProcessed; box.remove(); }
+          }(box));
+        };
+        if (isInk) {
+          box.setAttribute('role', 'status'); box.textContent = 'Loading sketch…';
+          parent.insertAdjacentElement('afterend', box);
+          track();
+        }
         let source: string;
         try {
           source = await this.app.vault.read(file);
-          if (file.extension.toLowerCase() === 'svg') {
+          if (!isInk) {
             if (source.length > 4_000_000 || /<!DOCTYPE/i.test(source) || await drawingStatus(source) !== 'drawing') continue;
             requireSafeSvg(source);
           }
-        } catch { continue; }
-        const box = el.ownerDocument.createElement('div'); box.className = 'inkcommons-preview';
-        const parent = link.closest('p') || link;
-        parent.insertAdjacentElement('afterend', box);
+        } catch (error) {
+          if (isInk && !disposed) box.textContent = `InkCommons: ${error instanceof Error ? error.message : String(error)}`;
+          continue;
+        }
+        if (disposed) continue;
+        if (!isInk) { parent.insertAdjacentElement('afterend', box); track(); }
+        box.removeAttribute('role');
         const save = async (original: string, updated: string): Promise<void> => {
           await this.app.vault.process(file, current => {
             if (current !== original) throw new Error('The sketch changed elsewhere. Reopen it before saving.');
             return updated;
           });
         };
-        if (file.extension.toLowerCase() === 'svg') await this.renderStandardSvg(box, ctx, source, save);
+        if (!isInk) await this.renderStandardSvg(box, ctx, source, save);
         else await this.renderStandardInk(box, ctx, source, save);
+        if (disposed) continue;
+        const label = link.textContent?.trim() ?? '';
+        let decodedTarget = target;
+        try { decodedTarget = decodeURIComponent(target); } catch { /* Keep the original target. */ }
+        const isFilename = [file.name, file.basename, file.path, target, decodedTarget].some(name => !!name && name === label);
+        const alone = parent.tagName === 'P' && Array.from(parent.childNodes).every(node => node === link || (node.nodeType === Node.TEXT_NODE && !node.textContent?.trim()));
+        const hasPreview = !!box.querySelector('svg[aria-label="Handwritten sketch"], img, .inkcommons-warning');
+        if (alone && isFilename && hasPreview) {
+          this.filenameParagraphs.add(parent);
+          parent.classList.toggle('inkcommons-hidden-filename', !this.settings.showFilename);
+        }
       }
     });
     this.registerMarkdownCodeBlockProcessor('inkcommons', async (source, el, ctx) => {
@@ -215,7 +281,7 @@ export default class InkCommonsPlugin extends Plugin {
           } else if (!drawing.shapes.length) {
             box.createEl('p', { text: 'This InkML sketch is empty. Edit it, remove its block from this note, or remove both the block and the file.', cls: 'inkcommons-warning' });
           } else {
-            const svg = surface(drawing, { crop: this.settings.cropPreview, padding: this.settings.cropPadding }); render(svg, drawing); const canvas = box.createDiv('inkcommons-picture'); canvas.appendChild(svg);
+            const svg = surface(drawing, { crop: this.settings.cropPreview, padding: this.settings.cropPadding }); const canvas = box.createDiv('inkcommons-picture'); canvas.appendChild(svg);
             const replayHost = box.createDiv('inkcommons-replay');
             replay = new ReplayControls(replayHost, drawing, current => render(svg, current), setIcon);
           }
@@ -345,7 +411,7 @@ export default class InkCommonsPlugin extends Plugin {
       const { drawing, canonical } = inspect(source);
       if (!drawing.shapes.length) box.createEl('p', { text: 'This InkML sketch is empty.', cls: 'inkcommons-warning' });
       else {
-        const svg = surface(drawing, { crop: this.settings.cropPreview, padding: this.settings.cropPadding }); render(svg, drawing); box.createDiv('inkcommons-picture').appendChild(svg);
+        const svg = surface(drawing, { crop: this.settings.cropPreview, padding: this.settings.cropPadding }); box.createDiv('inkcommons-picture').appendChild(svg);
         replay = new ReplayControls(box.createDiv('inkcommons-replay'), drawing, current => render(svg, current), setIcon);
       }
       if (!canonical) box.createEl('p', { text: 'Preview only: this InkML contains data that cannot safely be rewritten.', cls: 'inkcommons-warning' });
@@ -488,6 +554,9 @@ class InkSettingsTab extends PluginSettingTab {
   constructor(app: App, private plugin: InkCommonsPlugin) { super(app, plugin); }
   display(): void {
     const { containerEl } = this; containerEl.empty();
+    new Setting(containerEl).setName('Show sketch filenames').setDesc('Display standalone filename links above their drawing. Links with custom text or surrounding text stay visible.').addToggle(toggle => toggle
+      .setValue(this.plugin.settings.showFilename)
+      .onChange(async value => { this.plugin.setShowFilename(value); await this.plugin.saveData(this.plugin.settings); }));
     new Setting(containerEl).setName('Crop ink previews').setDesc('Fit handwritten ink in notes to its strokes. This does not change the stored drawing.').addToggle(toggle => toggle
       .setValue(this.plugin.settings.cropPreview)
       .onChange(async value => { this.plugin.settings.cropPreview = value; await this.plugin.saveData(this.plugin.settings); }));

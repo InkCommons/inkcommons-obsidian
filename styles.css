@@ -14,6 +14,9 @@
 .inkcommons-icon-button:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
 .inkcommons-icon-button svg { width: 18px; height: 18px; background: transparent; }
 
+.inkcommons-hidden-filename { display: none; }
+.inkcommons-live-widget { display: block; }
+
 .inkcommons-editor-host { --bg:#f4f6f9; --surface:#fff; --text:#1c2430; --muted:#5a6577; --border:#d6dce5; --accent:#1f5fbf; --accent-contrast:#fff; --danger:#b3261e; --focus:#ffb400; --sel:rgba(31,95,191,.15); --radius:8px; color-scheme:light; }
  {
   --bg: #f4f6f9;

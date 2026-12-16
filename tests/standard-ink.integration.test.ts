@@ -2,18 +2,25 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 
-vi.mock('obsidian', () => {
-  class TFile { constructor(public path: string, public extension: string) {} }
+vi.mock('obsidian', async () => {
+  const { StateField } = await import('@codemirror/state');
+  const editorInfoField = StateField.define<any>({ create: () => null, update: value => value });
+  const editorLivePreviewField = StateField.define<boolean>({ create: () => false, update: value => value });
+  class TFile {
+    name: string; basename: string; stat = { mtime: 1 };
+    constructor(public path: string, public extension: string) { this.name = path.split('/').pop()!; this.basename = this.name.slice(0, -extension.length - 1); }
+  }
   class Plugin {
     app: any; processors: Record<string, any> = {}; postprocessor: any;
     constructor(app: any) { this.app = app; }
     loadData() { return Promise.resolve({}); }
-    addSettingTab() {} addCommand() {} addRibbonIcon() {}
+    addSettingTab() {} addCommand() {} addRibbonIcon() {} registerEditorExtension() {} registerEvent() {}
     registerMarkdownCodeBlockProcessor(name: string, cb: any) { this.processors[name] = cb; }
     registerMarkdownPostProcessor(cb: any) { this.postprocessor = cb; }
   }
   class MarkdownRenderChild { constructor(public containerEl: HTMLElement) {} }
-  return { Plugin, TFile, TFolder: class {}, MarkdownRenderChild, MarkdownView: class {}, Modal: class {}, Notice: class {}, PluginSettingTab: class {}, Setting: class {}, Menu: class {}, setIcon: () => {} };
+  class Component { load() {} unload() {} addChild() {} }
+  return { Plugin, Component, editorInfoField, editorLivePreviewField, TFile, TFolder: class {}, MarkdownRenderChild, MarkdownView: class {}, Modal: class {}, Notice: class {}, PluginSettingTab: class {}, Setting: class {}, Menu: class {}, setIcon: () => {} };
 });
 vi.mock('../src/extended-editor', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/extended-editor')>(),
@@ -29,6 +36,84 @@ beforeAll(() => {
 });
 
 describe('standard InkML references', () => {
+  it('creates live-preview widgets only for unchanged standalone links away from the cursor', async () => {
+    const { EditorState } = await import('@codemirror/state');
+    const { TFile, editorInfoField, editorLivePreviewField } = await import('obsidian');
+    const { createInkLivePreview } = await import('../src/live-preview');
+    const note = new (TFile as any)('notes/note.md', 'md');
+    const file = new (TFile as any)('notes/pressure-demo.inkml', 'inkml');
+    const original = '[[pressure-demo.inkml]]';
+    const doc = `Intro\n${original}\nAfter`;
+    const start = doc.indexOf(original), end = start + original.length;
+    const ref = { link: 'pressure-demo.inkml', original, position: { start: { offset: start }, end: { offset: end } } };
+    const app = { metadataCache: { getFileCache: () => ({ links: [ref] }), getFirstLinkpathDest: () => file } };
+    let showFilename = false;
+    const live = createInkLivePreview(app as any, () => () => {}, () => showFilename);
+    const field = (live.extension as any[])[0] as import('@codemirror/state').StateField<import('@codemirror/view').DecorationSet>;
+    const makeState = (isLive: boolean, selection = 0, text = doc) => EditorState.create({ doc: text, selection: { anchor: selection }, extensions: [editorInfoField.init(() => ({ file: note } as any)), editorLivePreviewField.init(() => isLive), live.extension] });
+    const hidden = makeState(true); const range = hidden.field(field).iter();
+    expect(range.value).not.toBeNull(); expect([range.from, range.to]).toEqual([start, end]);
+    const selected = hidden.update({ selection: { anchor: start + 2 } }).state.field(field).iter();
+    expect(selected.value).toBeNull();
+    expect(makeState(false).field(field).iter().value).toBeNull();
+    expect(makeState(true, 0, doc.replace('pressure-demo', 'different---')).field(field).iter().value).toBeNull();
+    showFilename = true;
+    const visible = makeState(true).field(field).iter();
+    expect(visible.value).not.toBeNull(); expect([visible.from, visible.to]).toEqual([end, end]);
+  });
+  it('hides a standalone filename only after loading, and restores it when requested or unloaded', async () => {
+    const { default: Plugin } = await import('../src/main');
+    const { TFile } = await import('obsidian');
+    const xml = readFileSync('docs/example-vault/pressure-demo.inkml', 'utf8');
+    const file = new (TFile as any)('notes/pressure-demo.inkml', 'inkml');
+    let resolveRead!: (value: string) => void;
+    const read = vi.fn(() => new Promise<string>(resolve => { resolveRead = resolve; }));
+    const app = { vault: { read }, metadataCache: { getFirstLinkpathDest: () => file } };
+    const plugin = new Plugin(app as any, {} as any) as any; await plugin.onload();
+    const children: any[] = [];
+    const ctx = { sourcePath: 'notes/note.md', addChild: (child: any) => children.push(child) };
+    const section = document.createElement('div');
+    section.innerHTML = '<p><a class="internal-link" data-href="pressure-demo.inkml">pressure-demo.inkml</a></p>';
+    const rendering = plugin.postprocessor(section, ctx);
+    expect(section.querySelector('[role="status"]')?.textContent).toBe('Loading sketch…');
+    expect(section.querySelector('p')?.classList.contains('inkcommons-hidden-filename')).toBe(false);
+    resolveRead(xml); await rendering;
+    const paragraph = section.querySelector('p')!;
+    expect(paragraph.classList.contains('inkcommons-hidden-filename')).toBe(true);
+    expect(paragraph.querySelector('a')?.textContent).toBe('pressure-demo.inkml');
+    plugin.setShowFilename(true); expect(paragraph.classList.contains('inkcommons-hidden-filename')).toBe(false);
+    plugin.setShowFilename(false); expect(paragraph.classList.contains('inkcommons-hidden-filename')).toBe(true);
+    children[0].onunload(); expect(paragraph.classList.contains('inkcommons-hidden-filename')).toBe(false);
+  });
+  it('keeps links with custom labels or surrounding text visible', async () => {
+    const { default: Plugin } = await import('../src/main');
+    const { TFile } = await import('obsidian');
+    const xml = readFileSync('docs/example-vault/pressure-demo.inkml', 'utf8');
+    const file = new (TFile as any)('notes/pressure-demo.inkml', 'inkml');
+    const app = { vault: { read: async () => xml }, metadataCache: { getFirstLinkpathDest: () => file } };
+    const plugin = new Plugin(app as any, {} as any) as any; await plugin.onload();
+    const ctx = { sourcePath: 'notes/note.md', addChild: () => {} };
+    for (const html of ['<p>Text <a class="internal-link" data-href="pressure-demo.inkml">pressure-demo.inkml</a></p>', '<p><a class="internal-link" data-href="pressure-demo.inkml">My sketch</a></p>']) {
+      const section = document.createElement('div'); section.innerHTML = html; await plugin.postprocessor(section, ctx);
+      expect(section.querySelector('p')?.classList.contains('inkcommons-hidden-filename')).toBe(false);
+      expect(section.querySelector('.inkcommons-preview svg')).not.toBeNull();
+    }
+  });
+  it('does not hide a link if its file cannot be loaded or its preview is closed', async () => {
+    const { default: Plugin } = await import('../src/main');
+    const { TFile } = await import('obsidian');
+    const file = new (TFile as any)('notes/pressure-demo.inkml', 'inkml');
+    let rejectRead!: (error: Error) => void;
+    const app = { vault: { read: () => new Promise<string>((_, reject) => { rejectRead = reject; }) }, metadataCache: { getFirstLinkpathDest: () => file } };
+    const plugin = new Plugin(app as any, {} as any) as any; await plugin.onload();
+    const children: any[] = [], ctx = { sourcePath: 'notes/note.md', addChild: (child: any) => children.push(child) };
+    const section = document.createElement('div');
+    section.innerHTML = '<p><a class="internal-link" data-href="pressure-demo.inkml">pressure-demo.inkml</a></p>';
+    const rendering = plugin.postprocessor(section, ctx);
+    children[0].onunload(); rejectRead(new Error('Read failed')); await rendering;
+    expect(section.querySelector('p')?.classList.contains('inkcommons-hidden-filename')).toBe(false);
+    expect(section.querySelector('.inkcommons-preview')).toBeNull();
+  });
   it('creates a standard link using Obsidian preferences and the source note', async () => {
     const { default: Plugin } = await import('../src/main');
     const { openExtendedEditor } = await import('../src/extended-editor');

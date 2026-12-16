@@ -1,6 +1,6 @@
 {
   "name": "inkcommons-obsidian",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "private": true,
   "type": "module",
   "description": "Handwriting sketches for Obsidian",
@@ -9,6 +9,8 @@
     "test": "vitest run"
   },
   "devDependencies": {
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.3",
     "@types/node": "22.20.7",
     "esbuild": "0.28.2",
     "jsdom": "^26.1.0",

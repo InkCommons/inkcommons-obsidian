@@ -13,3 +13,6 @@
 .inkcommons-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 5px; background: transparent; box-shadow: none; color: var(--text-muted); }
 .inkcommons-icon-button:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
 .inkcommons-icon-button svg { width: 18px; height: 18px; background: transparent; }
+
+.inkcommons-hidden-filename { display: none; }
+.inkcommons-live-widget { display: block; }

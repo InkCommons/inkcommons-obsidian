@@ -57,7 +57,7 @@ export class ReplayControls {
     this.slider.disabled = this.timeline.duration === 0;
     this.label.textContent = `${(this.position / 1000).toFixed(1)} / ${(this.timeline.duration / 1000).toFixed(1)} s`;
     this.label.title = this.timeline.mode === 'recorded' ? 'Recorded timing' : this.timeline.mode === 'stroke-local' ? 'Stroke timing' : 'Approximate timing';
-    this.render(visibleDrawing(this.drawing, this.timeline, this.position));
+    this.render(this.position >= this.timeline.duration ? this.drawing : visibleDrawing(this.drawing, this.timeline, this.position));
   }
   update(drawing: Drawing): void {
     this.pause(); this.drawing = drawing; this.timeline = makeTimeline(drawing); this.position = this.timeline.duration; this.refresh();

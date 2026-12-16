@@ -1,7 +1,7 @@
 {
   "id": "inkcommons",
   "name": "InkCommons",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "minAppVersion": "1.6.6",
   "description": "Create and replay handwriting sketches as InkML attachments.",
   "author": "Sébastien Celles",

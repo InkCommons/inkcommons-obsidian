@@ -13,6 +13,8 @@ describe('replay controls', () => {
     const drawing = emptyDrawing(); drawing.shapes.push({ id: 's1', kind: 'free', points: [[0, 0], [100, 0]], time: [0, 1000], timeSession: 1, timeOffset: 0 });
     const host = document.createElement('div'); const render = vi.fn();
     const controls = new ReplayControls(host, drawing, render);
+    expect(render).toHaveBeenCalledTimes(1);
+    expect(render).toHaveBeenLastCalledWith(drawing);
     const [play, reset] = host.querySelectorAll('button'); const slider = host.querySelector('input')!;
     expect(slider.value).toBe('1000'); play!.click(); expect(play!.getAttribute('aria-label')).toBe('Pause');
     step(100); step(600); expect(slider.value).toBe('500');

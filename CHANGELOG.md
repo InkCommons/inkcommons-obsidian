@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.5] - 2026-12-16
+
+- Show standalone InkML links in Live Preview, exposing the link when its line is selected.
+- Hide standalone sketch filenames by default, with a setting to show them.
+- Render the initial replay frame once and display a loading indicator while reading a sketch.
+
 ## [0.5.4] - 2026-12-16
 
 - Crop InkML previews around the strokes by default, with configurable margin and an option to keep the canvas frame.
