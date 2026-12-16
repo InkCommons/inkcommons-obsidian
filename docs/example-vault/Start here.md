@@ -6,9 +6,9 @@ Enable **InkCommons** in **Settings → Community plugins**, then switch this no
 
 This sketch contains simulated pressure values. Use the controls to play, pause, or seek through the drawing, and use the pencil to open it in the editor.
 
-```inkcommons
-pressure-demo.inkml
-```
+[Pressure demo](pressure-demo.inkml)
+
+See [[Inline InkML]] for the same sketch stored directly in a note.
 
 ## Create your own sketch
 

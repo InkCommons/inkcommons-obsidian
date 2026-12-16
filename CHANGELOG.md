@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.3] - 2026-12-16
+
+- Preview and replay InkML referenced by standard Markdown or Obsidian links.
+- Render InkML XML in fenced `inkml` blocks, with safe editing for supported files.
+- Add both formats to the example vault.
+
 ## [0.5.2] - 2026-12-16
 
 - Add a sample vault with a pressure-sensitive handwriting example.

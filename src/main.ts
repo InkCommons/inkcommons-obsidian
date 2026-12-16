@@ -1,4 +1,4 @@
-import { App, Editor, MarkdownRenderChild, MarkdownView, Menu, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder, setIcon } from 'obsidian';
+import { App, Editor, MarkdownRenderChild, MarkdownView, type MarkdownPostProcessorContext, Menu, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, TFolder, setIcon } from 'obsidian';
 import { emptyDrawing, newId, type Drawing, type FreeShape } from '@inkcommons/core';
 import { parseOwned, serialize } from './sketch';
 import { ReplayControls } from './replay-controls';
@@ -11,6 +11,7 @@ import { toInkml, fromInkml, mmToDrawingUnits } from '@inkcommons/core';
 import { surface, render } from './surface';
 import { prepareNewDrawing } from './new-drawing';
 import { requireSafeSvg } from './safe-svg';
+import { replaceInlineInkml } from './inline-ink';
 
 
 class SketchModal extends Modal {
@@ -121,6 +122,40 @@ export default class InkCommonsPlugin extends Plugin {
       const view = this.app.workspace.getActiveViewOfType(MarkdownView);
       if (!view?.file || view.getMode() !== 'source') { new Notice('Open a note in editing mode first.'); return; }
       void this.createSketch(view.editor, view);
+    });
+    this.registerMarkdownCodeBlockProcessor('inkml', async (source, el, ctx) => {
+      const box = el.createDiv('inkcommons-preview');
+      const note = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
+      if (!(note instanceof TFile)) { box.setText('InkCommons: note not found.'); return; }
+      await this.renderStandardInk(box, ctx, source, async (original, updated) => {
+        const section = ctx.getSectionInfo(el);
+        if (!section) throw new Error('Cannot locate this InkML block. Reopen the note and try again.');
+        await this.app.vault.process(note, text => replaceInlineInkml(text, section.lineStart, section.lineEnd, original, updated));
+      });
+    });
+    this.registerMarkdownPostProcessor(async (el, ctx) => {
+      const links = Array.from(el.querySelectorAll<HTMLAnchorElement>('a.internal-link'));
+      for (const link of links) {
+        if (link.dataset.inkcommonsProcessed || link.closest('.inkcommons-preview')) continue;
+        let target = link.getAttribute('data-href') || link.getAttribute('href') || '';
+        try { target = decodeURIComponent(target); } catch { continue; }
+        if (!/\.inkml$/i.test(target) || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(target)) continue;
+        const file = this.app.metadataCache.getFirstLinkpathDest(target, ctx.sourcePath);
+        if (!(file instanceof TFile) || file.extension.toLowerCase() !== 'inkml') continue;
+        link.dataset.inkcommonsProcessed = 'true';
+        const box = el.ownerDocument.createElement('div'); box.className = 'inkcommons-preview';
+        const parent = link.closest('p') || link;
+        parent.insertAdjacentElement('afterend', box);
+        try {
+          const source = await this.app.vault.read(file);
+          await this.renderStandardInk(box, ctx, source, async (original, updated) => {
+            await this.app.vault.process(file, current => {
+              if (current !== original) throw new Error('The sketch changed elsewhere. Reopen it before saving.');
+              return updated;
+            });
+          });
+        } catch (error) { box.setText(`InkCommons: ${error instanceof Error ? error.message : String(error)}`); }
+      }
     });
     this.registerMarkdownCodeBlockProcessor('inkcommons', async (source, el, ctx) => {
       const path = source.trim();
@@ -275,6 +310,58 @@ export default class InkCommonsPlugin extends Plugin {
         await show(file.extension === 'inkml' ? parseOwned(xml) : null);
       } catch (error) { box.setText(`InkCommons: ${error instanceof Error ? error.message : String(error)}`); }
     });
+  }
+  private async renderStandardInk(box: HTMLElement, ctx: MarkdownPostProcessorContext, initial: string, save: (original: string, updated: string) => Promise<void>): Promise<void> {
+    let source = initial;
+    let replay: ReplayControls | null = null;
+    let editor: AbortController | null = null;
+    let disposed = false;
+    ctx.addChild(new class extends MarkdownRenderChild {
+      onunload(): void { disposed = true; editor?.abort(); replay?.destroy(); replay = null; }
+    }(box));
+    const inspect = (xml: string): { drawing: Drawing; canonical: string | null; owned: boolean } => {
+      if (xml.length > 4_000_000 || /<!DOCTYPE/i.test(xml)) throw new Error('Unsupported or oversized InkML.');
+      const document = new DOMParser().parseFromString(xml, 'application/xml');
+      if (document.querySelector('parsererror') || document.documentElement.localName !== 'ink' || document.documentElement.namespaceURI !== 'http://www.w3.org/2003/InkML') throw new Error('Invalid InkML.');
+      const owned = xml.includes('<!-- InkCommons sketch v1 -->');
+      const drawing = fromInkml(xml, { preserveCoordinates: true, minWidth: 1200, minHeight: 800 });
+      const canonical = toInkml(drawing);
+      const comparable = xml.replace('<!-- InkCommons sketch v1 -->\n', '');
+      return { drawing, canonical: canonical.replace(/\n$/, '') === comparable.replace(/\n$/, '') ? canonical : null, owned };
+    };
+    const show = (): void => {
+      replay?.destroy(); replay = null; box.empty();
+      const { drawing, canonical } = inspect(source);
+      if (!drawing.shapes.length) box.createEl('p', { text: 'This InkML sketch is empty.', cls: 'inkcommons-warning' });
+      else {
+        const svg = surface(drawing); render(svg, drawing); box.createDiv('inkcommons-picture').appendChild(svg);
+        replay = new ReplayControls(box.createDiv('inkcommons-replay'), drawing, current => render(svg, current), setIcon);
+      }
+      if (!canonical) box.createEl('p', { text: 'Preview only: this InkML contains data that cannot safely be rewritten.', cls: 'inkcommons-warning' });
+      else {
+        const button = box.createEl('button', { cls: 'clickable-icon inkcommons-icon-button', attr: { 'aria-label': 'Edit drawing', title: 'Edit drawing' } });
+        setIcon(button, 'pencil');
+        button.addEventListener('click', () => { void edit(); });
+      }
+    };
+    const edit = async (): Promise<void> => {
+      if (editor || disposed) return;
+      const controller = new AbortController(); editor = controller;
+      try {
+        const original = source; const { canonical, owned } = inspect(original);
+        if (!canonical) throw new Error('This InkML cannot safely be edited.');
+        const result = await openExtendedEditor(canonical, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) });
+        if (controller.signal.aborted || result.status === 'cancelled' || result.status === 'unchanged') return;
+        if (result.status === 'emptied') { new Notice('The drawing was emptied. The original was kept.', 10000); return; }
+        if (drawingFormat(result.text) !== 'inkml') throw new Error('This drawing contains non-ink objects. Use an InkCommons attachment block to save it as SVG.');
+        const updated = owned ? serialize(fromInkml(result.text, { preserveCoordinates: true, minWidth: 1200, minHeight: 800 })) : result.text;
+        await save(original, updated);
+        if (!disposed) { source = updated; show(); }
+        new Notice('Sketch saved.');
+      } catch (error) { if (!controller.signal.aborted) new Notice(`InkCommons: ${error instanceof Error ? error.message : String(error)}`, 12000); }
+      finally { editor = null; }
+    };
+    try { show(); } catch (error) { box.setText(`InkCommons: ${error instanceof Error ? error.message : String(error)}`); }
   }
   private async createSketch(editor: Editor, view: MarkdownView): Promise<void> {
     const note = view.file;

@@ -47,6 +47,12 @@ Sketches are stored as InkML attachments. In **Settings → InkCommons**, choose
 
 The full InkML serializer records stroke-local timing and, when supplied by a pen, pressure and tilt. Playback preserves recorded pauses within a recording session. Separate sessions and strokes without a shared clock play one after another; if usable timing is missing, playback uses approximate timing. The InkML preview uses the same stroke renderer as the drawing editor, including available pressure data. Composite SVG drawings display in full; their replay is not yet available. Sketches created by this plugin are editable; arbitrary InkML and external modifications are rejected to avoid silently discarding unsupported information. Full Ardoisix interoperability is not yet verified. An empty sketch can be saved and displays a warning. Every sketch offers a menu and a context menu to remove its block from the note, optionally deleting the attachment after confirmation. Other notes may also refer to the file. If an attachment changes while being edited, saving is refused. If the note changes after the attachment is created, the plugin reports the unlinked file rather than deleting it.
 
+## Other InkML references
+
+An ordinary Markdown link such as `[Sketch](pressure-demo.inkml)` or an Obsidian link such as `[[pressure-demo.inkml]]` shows a preview and replay controls in reading view. The link remains in the note, and Obsidian resolves it relative to the note. An `inkml` fenced code block can also contain the InkML XML directly; it is rendered without a separate attachment. Open the example vault for both forms.
+
+InkCommons can edit drawings in these forms when their contents can be rewritten safely. Other valid InkML is shown as a read-only preview because editing could discard unsupported data. Editing these forms currently supports ink strokes; save composite drawings with shapes or text through an `inkcommons` attachment block. Removal, timing flattening and SVG conversion controls remain available for `inkcommons` attachment blocks.
+
 ## Development
 
 Node.js 22 or later is required. Run `npm ci`, `npm test`, and `npm run build`. The build creates `main.js` in the project directory. Install `main.js`, `manifest.json`, and `styles.css` as above. The MIT license is in [LICENSE](LICENSE).
