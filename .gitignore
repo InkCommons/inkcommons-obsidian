@@ -9,6 +9,7 @@
 !/tsconfig.json
 !/esbuild.config.mjs
 !/styles.css
+!/styles.base.css
 !/src/
 !/tests/
 !/docs/

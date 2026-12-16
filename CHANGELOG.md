@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.1] - 2026-12-16
+
+- Load editor styles from the plugin stylesheet, scoped to the editor.
+- Update a dependency to address a ZIP parsing advisory.
+
 ## [0.5.0] - 2026-12-16
 
 - Prepare the first community release; require Obsidian 1.6.6 or later.

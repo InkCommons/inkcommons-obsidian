@@ -1,0 +1,15 @@
+.inkcommons-editor { width: min(94vw, 1000px); }
+.inkcommons-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em; margin-bottom: 0.7em; }
+.inkcommons-surface { display: block; width: 100%; max-height: 65vh; aspect-ratio: 3 / 2; background: white; border: 1px solid var(--background-modifier-border); touch-action: none; cursor: crosshair; }
+.inkcommons-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25em 0.5em; }
+.inkcommons-picture { flex: 0 0 100%; }
+.inkcommons-picture > svg, .inkcommons-preview > img { display: block; width: auto; height: auto; max-width: 100%; max-height: 600px; background: white; }
+.inkcommons-preview > img { flex: 0 1 auto; }
+.inkcommons-replay { display: flex; flex: 1 1 14em; align-items: center; gap: 0.35em; min-width: 0; }
+.inkcommons-replay input[type='range'] { flex: 1 1 8em; min-width: 4em; }
+.inkcommons-replay-time { font-size: var(--font-ui-small); color: var(--text-muted); white-space: nowrap; }
+.inkcommons-warning { flex: 1 0 100%; color: var(--text-warning); }
+.inkcommons-sketch-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25em; }
+.inkcommons-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 5px; background: transparent; box-shadow: none; color: var(--text-muted); }
+.inkcommons-icon-button:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.inkcommons-icon-button svg { width: 18px; height: 18px; background: transparent; }

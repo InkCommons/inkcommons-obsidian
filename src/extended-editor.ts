@@ -1,6 +1,4 @@
 import { editDrawing, drawingContent, drawingFormat, drawingSvg, drawingStatus, fromInkml, toInkml, fromSvg, toSvg, flattenInkTiming } from '@inkcommons/core/editor';
-import editorStyles from '@inkcommons/core/editor/styles.css';
-import timelineStyles from '@inkcommons/core/editor/timeline.css';
 import { requireSafeSvg } from './safe-svg';
 
 export { drawingFormat, drawingSvg, drawingStatus, flattenInkTiming };
@@ -20,11 +18,9 @@ export async function openExtendedEditor(source: string, signal?: AbortSignal, g
       (format === 'svg' && toSvg(fromSvg(source)) !== source) || !format) throw new Error('This drawing cannot safely be edited.');
   const mount = document.createElement('div');
   document.body.appendChild(mount);
-  const shadow = mount.attachShadow({ mode: 'open' });
-  const style = document.createElement('style');
-  style.textContent = `:host { --bg:#f4f6f9; --surface:#fff; --text:#1c2430; --muted:#5a6577; --border:#d6dce5; --accent:#1f5fbf; --accent-contrast:#fff; --danger:#b3261e; --focus:#ffb400; --sel:rgba(31,95,191,.15); --radius:8px; color-scheme:light; }\n${editorStyles}\n${timelineStyles}`;
+  mount.className = 'inkcommons-editor-host';
   const host = document.createElement('div');
-  shadow.append(style, host);
+  mount.append(host);
   try {
     const text = await editDrawing(host, source, { tool: 'free', sketch: true, full: true, ink: 'full', signal, expandable: true, minWidth: 1200, minHeight: 800, gridVisible: grid?.visible, gridSpacing: grid?.spacing });
     if (text === null) return { status: 'cancelled' };
