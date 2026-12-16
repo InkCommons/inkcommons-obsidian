@@ -89,6 +89,8 @@ Enable **Settings → InkCommons → Cursive typing → Show cursive in Live Pre
 
 ![Live Preview with ornate sentence initials and plain capitals inside ChatGPT](docs/ornate-capitals.png)
 
+- Choose cursive separately for paragraphs, list items, tasks, block quotes, headings, tables, callouts and footnotes. All eight switches start on, including when you upgrade. Existing handwriting and link preferences are preserved. The task switch works independently of the list switch.
+- Headings follow your theme’s size and line height. Rendered table text wraps within each cell. Focus a cell to edit it in the regular font. Rendered callout titles and text use the callout switch.
 - Pick Everyday, Connected, Anglaise, Ronde or Manuscript.
 - Set **Ornate capitals** to **Sentence starts** (default), **Word starts**, **Always** or **Never**. In “ChatGPT répond à Alice. André écrit.”, the C and the A of André are ornate by default. Each editor line starts a new sentence. Automatic wrapping keeps the current context.
 - Turn on **Cursive links** to handwrite visible labels. They use the regular font by default. The editor handles clicks in both modes.
@@ -96,6 +98,6 @@ Enable **Settings → InkCommons → Cursive typing → Show cursive in Live Pre
 - Choose when to add accents, dots, and lowercase t bars independently. Each can follow the letter, wait for the next lift or wait until the end of the word.
 - Turn on **Pen cursor** to follow the current stroke. **Left-handed writing** changes the pen profile and mirrors the cursor. The cursor also works with static cursive.
 
-Your note remains ordinary Markdown. InkCommons paints supported words locally while you edit. Code, raw URLs and properties keep native text. Long or wrapped words and unsupported characters may use native text. Text selection and caret positions follow the underlying editor, so their alignment inside ligatures is approximate. This requires WebAssembly and CSS Custom Highlights. When unavailable the text stays visible.
+Your note remains ordinary Markdown. InkCommons paints supported words locally while you edit. Code, raw URLs, properties, math, tags and comments keep native text. Long or wrapped words and unsupported characters may use native text. Text selection and caret positions follow the underlying editor, so their alignment inside ligatures is approximate. This requires WebAssembly and CSS Custom Highlights. When unavailable the text stays visible.
 
-This release includes the generated typing module and declarations from the local InkCommons plugin revision `ff4e3da9272fa22a5b701c21cdf84b641ec37d92` in `src/cursive`. Refresh the module and base styles from `dist/typing.js`, `dist/types/typing.d.ts` and `typing.css` together. Keep the pen pivot at the tip with the barrel extending down toward the writing hand. The drawing integration keeps its existing dependency pin.
+This release includes the generated typing module and declarations from the local InkCommons plugin revision `3ed7828cd97ffa5d4612585463886dae5f46b398` in `src/cursive`. Run `npm run build` in the shared plugin repository and refresh the module and base styles from `dist/typing.js`, `dist/types/typing.d.ts` and `typing.css` together. Keep the pen pivot at the tip with the barrel extending down toward the writing hand. The drawing integration keeps its existing dependency pin.

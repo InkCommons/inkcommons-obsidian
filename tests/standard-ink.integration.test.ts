@@ -12,13 +12,35 @@ vi.mock('obsidian', async () => {
   }
   class Plugin {
     app: any; processors: Record<string, any> = {}; postprocessor: any;
-    saved: unknown[] = [];
+    saved: unknown[] = []; tab: unknown;
     constructor(app: any) { this.app = app; }
     loadData() { return Promise.resolve({}); }
     async saveData(value: unknown) { this.saved.push(structuredClone(value)); }
-    addSettingTab() {} addCommand() {} addRibbonIcon() {} registerEditorExtension() {} registerEvent() {}
+    addSettingTab(tab: unknown) { this.tab = tab; } addCommand() {} addRibbonIcon() {} registerEditorExtension() {} registerEvent() {}
     registerMarkdownCodeBlockProcessor(name: string, cb: any) { this.processors[name] = cb; }
     registerMarkdownPostProcessor(cb: any) { this.postprocessor = cb; }
+  }
+  class PluginSettingTab {
+    containerEl = document.createElement('div');
+    toggles = new Map<string, { value: boolean; change: (value: boolean) => Promise<void> }>();
+    constructor() { (this.containerEl as any).toggles = this.toggles; }
+  }
+  class Setting {
+    name = '';
+    constructor(private container: any) {}
+    setName(name: string) { this.name = name; return this; }
+    setHeading() { return this; }
+    setDesc() { return this; }
+    addToggle(setup: (toggle: unknown) => void) {
+      const toggle = {
+        value: false,
+        setValue(value: boolean) { this.value = value; return this; },
+        onChange: (change: unknown) => this.container.toggles.set(this.name, { value: toggle.value, change }),
+      };
+      setup(toggle);
+      return this;
+    }
+    addDropdown() {} addSlider() {} addText() {}
   }
   class MarkdownRenderChild { constructor(public containerEl: HTMLElement) {} }
   class Component { load() {} unload() {} addChild() {} }
@@ -37,7 +59,7 @@ vi.mock('obsidian', async () => {
     showAtPosition() { Menu.last = this; } showAtMouseEvent() { Menu.last = this; }
   }
   class Notice { static messages: string[] = []; constructor(message: string) { Notice.messages.push(message); } }
-  return { Plugin, Component, editorInfoField, editorLivePreviewField, TFile, TFolder: class {}, MarkdownRenderChild, MarkdownView: class {}, Modal, Notice, PluginSettingTab: class {}, Setting: class {}, Menu, setIcon: () => {} };
+  return { Plugin, Component, editorInfoField, editorLivePreviewField, TFile, TFolder: class {}, MarkdownRenderChild, MarkdownView: class {}, Modal, Notice, PluginSettingTab, Setting, Menu, setIcon: () => {} };
 });
 vi.mock('../src/extended-editor', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/extended-editor')>(),
@@ -51,6 +73,34 @@ beforeAll(() => {
   proto.empty = function() { this.replaceChildren(); };
   proto.setText = function(text: string) { this.textContent = text; };
   (globalThis as any).createDiv = () => document.createElement('div');
+});
+
+it('migrates old cursive settings and saves independent content choices from the tab', async () => {
+  const { default: Plugin } = await import('../src/main');
+  const plugin = new Plugin({} as any, {} as any) as any;
+  const old = { enabled: true, hand: 'ronde', links: true, speed: 2 };
+  plugin.loadData = async () => ({ typing: old });
+  await plugin.onload();
+  plugin.tab.display();
+  const toggles = plugin.tab.toggles;
+  for (const label of ['paragraphs', 'list items', 'tasks', 'block quotes', 'headings', 'tables', 'callouts', 'footnotes', 'links'])
+    expect(toggles.get('Cursive ' + label)?.value).toBe(true);
+  await toggles.get('Cursive headings').change(false);
+  await toggles.get('Cursive tables').change(false);
+  const saved = plugin.saved.at(-1);
+  expect(saved.typing).toMatchObject({
+    ...old,
+    elements: {
+      paragraphs: true, lists: true, tasks: true, quotes: true,
+      headings: false, tables: false, callouts: true, footnotes: true,
+    },
+  });
+  plugin.onunload();
+  const reopened = new Plugin({} as any, {} as any) as any;
+  reopened.loadData = async () => saved;
+  await reopened.onload();
+  expect(reopened.settings.typing).toEqual(saved.typing);
+  reopened.onunload();
 });
 
 describe('standard InkML references', () => {

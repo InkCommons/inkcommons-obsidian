@@ -693,6 +693,17 @@ class InkSettingsTab extends PluginSettingTab {
     new Setting(containerEl).setName('Show cursive in Live Preview')
       .setDesc('Display typed words as local pen strokes. The note stays editable Markdown.')
       .addToggle(t => t.setValue(typing.enabled).onChange(v => this.plugin.setTyping({ enabled: v })));
+    for (const [key, name] of [
+      ['paragraphs', 'Cursive paragraphs'], ['lists', 'Cursive list items'],
+      ['tasks', 'Cursive tasks'], ['quotes', 'Cursive block quotes'],
+      ['headings', 'Cursive headings'], ['tables', 'Cursive tables'],
+      ['callouts', 'Cursive callouts'], ['footnotes', 'Cursive footnotes'],
+    ] as const) {
+      new Setting(containerEl).setName(name)
+        .addToggle(t => t.setValue(typing.elements[key]).onChange(value => this.plugin.setTyping({
+          elements: { ...this.plugin.settings.typing.elements, [key]: value },
+        })));
+    }
     new Setting(containerEl).setName('Cursive links')
       .setDesc('Handwrite visible link labels in Live Preview. Keep URLs and Markdown syntax in the regular font.')
       .addToggle(t => t.setValue(typing.links).onChange(v => this.plugin.setTyping({ links: v })));
