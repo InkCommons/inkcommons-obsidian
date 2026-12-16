@@ -1,7 +1,7 @@
 Progressive Web Office isolated diagram renderer (frame.js and render-mermaid.mjs)
 Copyright 2026 Progressive Web Office contributors
 SPDX-License-Identifier: AGPL-3.0-or-later
-Source: https://github.com/InkCommons/inkcommons-obsidian/tree/0.6.0-beta.4/vendor/mermaid
+Source: https://github.com/InkCommons/inkcommons-obsidian/tree/0.6.0/vendor/mermaid
 
                     GNU AFFERO GENERAL PUBLIC LICENSE
                        Version 3, 19 November 2007

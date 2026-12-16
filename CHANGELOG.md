@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0] - 2026-12-16
+
+- Animate typed words in Live Preview with five handwriting styles. Cursive typing is optional and leaves Markdown unchanged.
+- Choose a right-handed or left-handed pen cursor, writing speed, ornate capitals and timing for accents, dots and t bars.
+- Draw numbers, decimal amounts and common symbols. Keep links clickable and optionally handwrite their labels. Recalculate word spacing when the style changes.
+- Insert and annotate local PNG and JPEG images. Create and edit simple Mermaid flowcharts in a local, isolated renderer. Keep images, diagrams and ink together in editable SVG drawings.
+
 ## [0.5.7] - 2026-12-16
 
 - Share replay, rendering, and SVG checks with the InkCommons plugin package.

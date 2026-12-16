@@ -4,22 +4,16 @@ Create handwritten sketches in an Obsidian note with a pen, mouse, or touch. Req
 
 [InkCommons website](https://inkcommons.github.io/) · [InkCommons for Obsidian](https://inkcommons.github.io/obsidian/) · [Obsidian Community listing](https://community.obsidian.md/plugins/inkcommons)
 
-## 0.6.0-beta.4 · Experimental build
+## What’s new in 0.6.0
 
-Test the complete experimental build in a separate vault. This is a pre-release for desktop testing. The stable channel remains on 0.5.7.
+- Turn on **Show cursive in Live Preview** to animate your typing in five handwriting styles. The note stays editable Markdown. Digits, punctuation and common symbols follow the pen. Choose when to use ornate capitals or cursive link labels.
+- Insert a local PNG or JPEG and annotate it with ink or a highlighter. Add a simple Mermaid flowchart and edit its source in the drawing editor. Save the drawing as a composite SVG to keep the objects editable.
 
-Live Preview now draws digits, decimal amounts, punctuation and supported symbols such as €, %, ×, + and =. Switching capital forms or handwriting styles recalculates spacing even when the text stays the same. Unsupported characters keep their regular font.
+[Watch the demo](https://inkcommons.github.io/obsidian/#demo) · [Download the demo vault](https://github.com/InkCommons/inkcommons-example-vault/releases/download/field-notebook-1/InkCommons-Field-Notebook.zip) · [Report an issue](https://github.com/InkCommons/inkcommons-obsidian/issues)
 
-1. Extract the [field notebook](https://github.com/InkCommons/inkcommons-example-vault/releases/download/field-notebook-1/InkCommons-Field-Notebook.zip) and open it as a new vault.
-2. Install and enable BRAT. Choose **Add beta plugin**, enter `InkCommons/inkcommons-obsidian` and select **0.6.0-beta.4** in the version picker. Enable InkCommons.
-3. Create a note in Live Preview. Run **InkCommons: Toggle cursive typing in Live Preview** and type a sentence. Configure style, writing speed, accents, dots, t bars and the pen cursor in Settings → InkCommons. The text remains ordinary Markdown.
-4. Open **03 LED indicator** in Reading view and click the pencil. Expand **More tools**, use Select to pick the diagram, then click **Mermaid**. Try **Insert image** with a local PNG or JPEG and annotate it.
+Open the demo vault as a separate vault and [install InkCommons](#install). Try typing in a new note, then open **03 LED indicator** in Reading view and click the pencil. Expand **More tools**, use Select to pick the diagram, then click **Mermaid**. Use **Insert image** to add a local bitmap.
 
-[Watch the demo](https://inkcommons.github.io/obsidian/#demo) · [Report an issue](https://github.com/InkCommons/inkcommons-obsidian/issues)
-
-The demo replays six prerecorded greetings. Live typing uses five Latin handwriting styles. Unsupported text stays in the editor's regular font. Mermaid supports a limited set of flowcharts and runs in an isolated local frame. Composite SVG drawings have static previews. Keep originals when testing. The build was exercised on Linux. Windows validation is pending.
-
-The bundled PWO diagram renderer includes AGPL-3.0-or-later components. Source, license texts and build instructions are included in this tag. The upstream Mermaid library uses the MIT license.
+The six greetings in the film are prerecorded InkML strokes. Live typing supports Latin handwriting. Unsupported characters keep the regular font. Mermaid runs locally in an isolated frame and supports simple flowcharts. Composite SVG drawings have static previews.
 
 ## See it in action
 
@@ -41,9 +35,13 @@ To add the sketch to an existing vault, copy [pressure-demo.inkml](https://githu
 
 ## Install
 
+Open [InkCommons in the community directory](https://community.obsidian.md/plugins/inkcommons) or search for **InkCommons** in **Settings → Community plugins**. Install and enable it. If you pinned a test version in BRAT, remove the pin before switching to stable updates.
+
+### Manual installation
+
 Download `main.js`, `manifest.json`, and `styles.css` from the [latest release](https://github.com/InkCommons/inkcommons-obsidian/releases/latest) into your vault’s `.obsidian/plugins/inkcommons/` directory, then enable **InkCommons** in **Settings → Community plugins**. Restart Obsidian if the plugin does not appear.
 
-To receive updates with BRAT:
+### Optional updates with BRAT
 
 1. In Obsidian, enable community plugins, install **BRAT** (version 1.1.0 or later), and enable it.
 2. Open the command palette and run **BRAT: Add a beta plugin for testing**.
@@ -70,7 +68,7 @@ InkCommons can edit drawings in these forms when their contents can be rewritten
 
 ## Development
 
-Node.js 22 or later is required. Run `npm ci`, `npm test`, and `npm run build`. The build creates `main.js` in the project directory. Install `main.js`, `manifest.json`, and `styles.css` as above. InkCommons code is covered by [LICENSE](LICENSE). See [preview build notes](docs/mermaid-development.md) for the separate diagram renderer, its license and the source build.
+Node.js 22 or later is required. Run `npm ci`, `npm test`, and `npm run build`. The build creates `main.js` in the project directory. Install `main.js`, `manifest.json`, and `styles.css` as above. InkCommons code is covered by [LICENSE](LICENSE). The bundled PWO diagram renderer includes AGPL-3.0-or-later components. Mermaid uses the MIT license. See [build notes](docs/mermaid-development.md) for the separate diagram renderer, its license and the source build.
 
 ## Flatten timing
 
@@ -85,7 +83,7 @@ The drawing editor grows the canvas when you draw near an edge or pan beyond it 
 
 In **Settings → InkCommons**, choose whether the editor grid is shown and set its spacing in millimetres. The default 5 mm uses the CSS reference of 96 pixels per inch; it is not a calibrated physical measurement on every screen. Select the highlighter in the drawing toolbar, choose a color, and adjust its opacity with the slider.
 
-## Cursive typing preview
+## Cursive typing
 
 Enable **Settings → InkCommons → Cursive typing → Show cursive in Live Preview**, or use the **Toggle cursive typing in Live Preview** command. The feature starts off. Source mode and reading view keep their usual presentation.
 
@@ -100,4 +98,4 @@ Enable **Settings → InkCommons → Cursive typing → Show cursive in Live Pre
 
 Your note remains ordinary Markdown. InkCommons paints supported words locally while you edit. Code, raw URLs and properties keep native text. Long or wrapped words and unsupported characters may use native text. Text selection and caret positions follow the underlying editor, so their alignment inside ligatures is approximate. This requires WebAssembly and CSS Custom Highlights. When unavailable the text stays visible.
 
-This preview includes the generated typing module and declarations from the local InkCommons plugin revision `ff4e3da9272fa22a5b701c21cdf84b641ec37d92` in `src/cursive`. Refresh the module and base styles from `dist/typing.js`, `dist/types/typing.d.ts` and `typing.css` together. Keep the pen pivot at the tip with the barrel extending down toward the writing hand. The drawing integration keeps its existing dependency pin.
+This release includes the generated typing module and declarations from the local InkCommons plugin revision `ff4e3da9272fa22a5b701c21cdf84b641ec37d92` in `src/cursive`. Refresh the module and base styles from `dist/typing.js`, `dist/types/typing.d.ts` and `typing.css` together. Keep the pen pivot at the tip with the barrel extending down toward the writing hand. The drawing integration keeps its existing dependency pin.
