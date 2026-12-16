@@ -8,6 +8,7 @@
 - Reduce main.js from 7.3 MB to 3.9 MB so Obsidian Sync Standard can sync it. The isolated Mermaid renderer ships compressed and is unpacked and verified on first use.
 - List InkCommons settings in Obsidian's settings search (1.13 or later). Older versions keep the same settings page.
 - Use the theme's monospace font in the drawing editor.
+- Ship only the drawing editor's styles: styles.css drops from 239 KB to 40 KB, without !important rules.
 
 ## [0.6.0] - 2026-12-16
 
