@@ -1,7 +1,9 @@
 Test the complete experimental build in a separate vault. This is a pre-release for desktop testing. The stable channel remains on 0.5.7.
 
+The pen cursor now points up and left for right-handed writing, or up and right for left-handed writing. Turn on **Pen cursor** under **Settings → InkCommons**.
+
 1. Extract the [field notebook](https://github.com/InkCommons/inkcommons-example-vault/releases/download/field-notebook-1/InkCommons-Field-Notebook.zip) and open it as a new vault.
-2. Install and enable BRAT. Choose **Add beta plugin**, enter `InkCommons/inkcommons-obsidian` and select **0.6.0-beta.1** in the version picker. Enable InkCommons.
+2. Install and enable BRAT. Choose **Add beta plugin**, enter `InkCommons/inkcommons-obsidian` and select **0.6.0-beta.2** in the version picker. Enable InkCommons.
 3. Create a note in Live Preview. Run **InkCommons: Toggle cursive typing in Live Preview** and type a sentence. Configure style, writing speed, accents, dots, t bars and the pen cursor in Settings → InkCommons. The text remains ordinary Markdown.
 4. Open **03 LED indicator** in Reading view and click the pencil. Expand **More tools**, use Select to pick the diagram, then click **Mermaid**. Try **Insert image** with a local PNG or JPEG and annotate it.
 
