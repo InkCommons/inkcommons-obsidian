@@ -4,6 +4,24 @@ Create handwritten sketches in an Obsidian note with a pen, mouse, or touch. Req
 
 [InkCommons website](https://inkcommons.github.io/) · [InkCommons for Obsidian](https://inkcommons.github.io/obsidian/) · [Obsidian Community listing](https://community.obsidian.md/plugins/inkcommons)
 
+## See it in action
+
+Draw with pressure-sensitive strokes, then replay how they were made:
+
+![Animated replay of a handwritten ink sketch with varying stroke width](docs/images/pressure-replay.gif)
+
+The animation uses the plugin's replay renderer; the playback bar is illustrative. The example uses simulated pressure values, not a recording from a physical pen.
+
+![Drawing editor showing a pressure-sensitive sketch on a grid](docs/images/drawing-editor.png)
+
+The editor shown above is running in a browser. To try the same sketch in Obsidian, download [pressure-demo.inkml](docs/examples/pressure-demo.inkml), place it in your vault, and insert a block containing its vault-relative path:
+
+````markdown
+```inkcommons
+pressure-demo.inkml
+```
+````
+
 ## Install
 
 Download `main.js`, `manifest.json`, and `styles.css` from the [latest release](https://github.com/InkCommons/inkcommons-obsidian/releases/latest) into your vault’s `.obsidian/plugins/inkcommons/` directory, then enable **InkCommons** in **Settings → Community plugins**. Restart Obsidian if the plugin does not appear.
