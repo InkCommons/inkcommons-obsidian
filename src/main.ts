@@ -112,6 +112,8 @@ export default class InkCommonsPlugin extends Plugin {
     if (!['obsidian', 'fixed', 'relative'].includes(this.settings.folderMode)) this.settings.folderMode = 'obsidian';
     if (!['ask', 'copy', 'overwrite'].includes(this.settings.flattenMode)) this.settings.flattenMode = 'ask';
     if (typeof this.settings.gridVisible !== 'boolean') this.settings.gridVisible = true;
+    if (typeof this.settings.cropPreview !== 'boolean') this.settings.cropPreview = true;
+    if (!Number.isFinite(this.settings.cropPadding) || this.settings.cropPadding < 0 || this.settings.cropPadding > 200) this.settings.cropPadding = 20;
     if (!Number.isFinite(this.settings.gridStepMm) || this.settings.gridStepMm < 1 || this.settings.gridStepMm > 100) this.settings.gridStepMm = 5;
     this.addSettingTab(new InkSettingsTab(this.app, this));
     this.addCommand({ id: 'new-sketch', name: 'Create handwritten sketch', editorCallback: (editor, view) => {
@@ -137,24 +139,33 @@ export default class InkCommonsPlugin extends Plugin {
       const links = Array.from(el.querySelectorAll<HTMLAnchorElement>('a.internal-link'));
       for (const link of links) {
         if (link.dataset.inkcommonsProcessed || link.closest('.inkcommons-preview')) continue;
-        let target = link.getAttribute('data-href') || link.getAttribute('href') || '';
-        try { target = decodeURIComponent(target); } catch { continue; }
-        if (!/\.inkml$/i.test(target) || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(target)) continue;
-        const file = this.app.metadataCache.getFirstLinkpathDest(target, ctx.sourcePath);
-        if (!(file instanceof TFile) || file.extension.toLowerCase() !== 'inkml') continue;
+        const target = link.getAttribute('data-href') || link.getAttribute('href') || '';
+        if (!/\.(?:inkml|svg)$/i.test(target) || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(target)) continue;
+        let file = this.app.metadataCache.getFirstLinkpathDest(target, ctx.sourcePath);
+        if (!file) {
+          try { file = this.app.metadataCache.getFirstLinkpathDest(decodeURIComponent(target), ctx.sourcePath); } catch { continue; }
+        }
+        if (!(file instanceof TFile) || !['inkml', 'svg'].includes(file.extension.toLowerCase())) continue;
         link.dataset.inkcommonsProcessed = 'true';
+        let source: string;
+        try {
+          source = await this.app.vault.read(file);
+          if (file.extension.toLowerCase() === 'svg') {
+            if (source.length > 4_000_000 || /<!DOCTYPE/i.test(source) || await drawingStatus(source) !== 'drawing') continue;
+            requireSafeSvg(source);
+          }
+        } catch { continue; }
         const box = el.ownerDocument.createElement('div'); box.className = 'inkcommons-preview';
         const parent = link.closest('p') || link;
         parent.insertAdjacentElement('afterend', box);
-        try {
-          const source = await this.app.vault.read(file);
-          await this.renderStandardInk(box, ctx, source, async (original, updated) => {
-            await this.app.vault.process(file, current => {
-              if (current !== original) throw new Error('The sketch changed elsewhere. Reopen it before saving.');
-              return updated;
-            });
+        const save = async (original: string, updated: string): Promise<void> => {
+          await this.app.vault.process(file, current => {
+            if (current !== original) throw new Error('The sketch changed elsewhere. Reopen it before saving.');
+            return updated;
           });
-        } catch (error) { box.setText(`InkCommons: ${error instanceof Error ? error.message : String(error)}`); }
+        };
+        if (file.extension.toLowerCase() === 'svg') await this.renderStandardSvg(box, ctx, source, save);
+        else await this.renderStandardInk(box, ctx, source, save);
       }
     });
     this.registerMarkdownCodeBlockProcessor('inkcommons', async (source, el, ctx) => {
@@ -204,7 +215,7 @@ export default class InkCommonsPlugin extends Plugin {
           } else if (!drawing.shapes.length) {
             box.createEl('p', { text: 'This InkML sketch is empty. Edit it, remove its block from this note, or remove both the block and the file.', cls: 'inkcommons-warning' });
           } else {
-            const svg = surface(drawing); render(svg, drawing); const canvas = box.createDiv('inkcommons-picture'); canvas.appendChild(svg);
+            const svg = surface(drawing, { crop: this.settings.cropPreview, padding: this.settings.cropPadding }); render(svg, drawing); const canvas = box.createDiv('inkcommons-picture'); canvas.appendChild(svg);
             const replayHost = box.createDiv('inkcommons-replay');
             replay = new ReplayControls(replayHost, drawing, current => render(svg, current), setIcon);
           }
@@ -334,7 +345,7 @@ export default class InkCommonsPlugin extends Plugin {
       const { drawing, canonical } = inspect(source);
       if (!drawing.shapes.length) box.createEl('p', { text: 'This InkML sketch is empty.', cls: 'inkcommons-warning' });
       else {
-        const svg = surface(drawing); render(svg, drawing); box.createDiv('inkcommons-picture').appendChild(svg);
+        const svg = surface(drawing, { crop: this.settings.cropPreview, padding: this.settings.cropPadding }); render(svg, drawing); box.createDiv('inkcommons-picture').appendChild(svg);
         replay = new ReplayControls(box.createDiv('inkcommons-replay'), drawing, current => render(svg, current), setIcon);
       }
       if (!canonical) box.createEl('p', { text: 'Preview only: this InkML contains data that cannot safely be rewritten.', cls: 'inkcommons-warning' });
@@ -353,7 +364,15 @@ export default class InkCommonsPlugin extends Plugin {
         const result = await openExtendedEditor(canonical, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) });
         if (controller.signal.aborted || result.status === 'cancelled' || result.status === 'unchanged') return;
         if (result.status === 'emptied') { new Notice('The drawing was emptied. The original was kept.', 10000); return; }
-        if (drawingFormat(result.text) !== 'inkml') throw new Error('This drawing contains non-ink objects. Use an InkCommons attachment block to save it as SVG.');
+        if (drawingFormat(result.text) === 'svg') {
+          const name = `InkCommons ${new Date().toISOString().replace(/[:.]/g, '-')}.svg`;
+          const path = await this.sketchPath(name, ctx.sourcePath);
+          if (controller.signal.aborted) return;
+          const copy = await this.app.vault.create(path, result.text);
+          new Notice(`Composite drawing saved at ${copy.path}. Add a link to it in the note; the original ink was kept.`, 15000);
+          return;
+        }
+        if (drawingFormat(result.text) !== 'inkml') throw new Error('Unsupported drawing format.');
         const updated = owned ? serialize(fromInkml(result.text, { preserveCoordinates: true, minWidth: 1200, minHeight: 800 })) : result.text;
         await save(original, updated);
         if (!disposed) { source = updated; show(); }
@@ -362,6 +381,43 @@ export default class InkCommonsPlugin extends Plugin {
       finally { editor = null; }
     };
     try { show(); } catch (error) { box.setText(`InkCommons: ${error instanceof Error ? error.message : String(error)}`); }
+  }
+  private async renderStandardSvg(box: HTMLElement, ctx: MarkdownPostProcessorContext, initial: string, save: (original: string, updated: string) => Promise<void>): Promise<void> {
+    let source = initial, previewUrl: string | null = null;
+    let editor: AbortController | null = null, disposed = false;
+    ctx.addChild(new class extends MarkdownRenderChild {
+      onunload(): void { disposed = true; editor?.abort(); if (previewUrl) URL.revokeObjectURL(previewUrl); }
+    }(box));
+    const show = async (): Promise<void> => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = null; box.empty();
+      requireSafeSvg(source);
+      const picture = await drawingSvg(source);
+      if (disposed) return;
+      if (!picture) throw new Error('Cannot display this drawing.');
+      requireSafeSvg(picture);
+      previewUrl = URL.createObjectURL(new Blob([picture], { type: 'image/svg+xml' }));
+      box.createEl('img', { attr: { src: previewUrl, alt: 'Drawing' } });
+      box.createEl('p', { text: 'Replay is not yet available for composite drawings.', cls: 'inkcommons-warning' });
+      const button = box.createEl('button', { cls: 'clickable-icon inkcommons-icon-button', attr: { 'aria-label': 'Edit drawing', title: 'Edit drawing' } });
+      setIcon(button, 'pencil'); button.addEventListener('click', () => { void edit(); });
+    };
+    const edit = async (): Promise<void> => {
+      if (editor || disposed) return;
+      const controller = new AbortController(); editor = controller;
+      try {
+        const original = source;
+        const result = await openExtendedEditor(original, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) });
+        if (controller.signal.aborted || result.status === 'cancelled' || result.status === 'unchanged') return;
+        if (result.status === 'emptied') { new Notice('The drawing was emptied. The original was kept.', 10000); return; }
+        if (drawingFormat(result.text) !== 'svg') throw new Error('Unsupported drawing format.');
+        await save(original, result.text);
+        if (!disposed) { source = result.text; await show(); }
+        new Notice('Drawing saved.');
+      } catch (error) { if (!controller.signal.aborted) new Notice(`InkCommons: ${error instanceof Error ? error.message : String(error)}`, 12000); }
+      finally { editor = null; }
+    };
+    try { await show(); } catch (error) { if (!disposed) box.setText(`InkCommons: ${error instanceof Error ? error.message : String(error)}`); }
   }
   private async createSketch(editor: Editor, view: MarkdownView): Promise<void> {
     const note = view.file;
@@ -383,7 +439,7 @@ export default class InkCommonsPlugin extends Plugin {
       if (controller.signal.aborted || !noteIsCurrent()) throw new Error('The active note changed.');
       const file = await this.app.vault.create(path, content);
       if (controller.signal.aborted || !noteIsCurrent()) { new Notice(`Sketch saved at ${file.path}, but the note changed before it could be linked.`, 10000); return; }
-      editor.replaceSelection(`\n\`\`\`inkcommons\n${file.path}\n\`\`\`\n`);
+      editor.replaceSelection(`\n${this.app.fileManager.generateMarkdownLink(file, note.path)}\n`);
     } catch (error) { if (!controller.signal.aborted) new Notice(`InkCommons: ${error instanceof Error ? error.message : String(error)}`, 12000); }
     finally { this.newEditor = null; }
   }
@@ -432,6 +488,16 @@ class InkSettingsTab extends PluginSettingTab {
   constructor(app: App, private plugin: InkCommonsPlugin) { super(app, plugin); }
   display(): void {
     const { containerEl } = this; containerEl.empty();
+    new Setting(containerEl).setName('Crop ink previews').setDesc('Fit handwritten ink in notes to its strokes. This does not change the stored drawing.').addToggle(toggle => toggle
+      .setValue(this.plugin.settings.cropPreview)
+      .onChange(async value => { this.plugin.settings.cropPreview = value; await this.plugin.saveData(this.plugin.settings); }));
+    new Setting(containerEl).setName('Preview margin').setDesc('Space around cropped ink, in drawing units (0–200).').addText(text => {
+      text.inputEl.type = 'number'; text.inputEl.min = '0'; text.inputEl.max = '200'; text.inputEl.step = '1';
+      text.setValue(String(this.plugin.settings.cropPadding)).onChange(async value => {
+        const n = Number(value); if (!Number.isFinite(n) || n < 0 || n > 200) return;
+        this.plugin.settings.cropPadding = n; await this.plugin.saveData(this.plugin.settings);
+      });
+    });
     new Setting(containerEl).setName('Show drawing grid').setDesc('Display the grid when opening the drawing editor.').addToggle(toggle => toggle
       .setValue(this.plugin.settings.gridVisible)
       .onChange(async value => { this.plugin.settings.gridVisible = value; await this.plugin.saveData(this.plugin.settings); }));

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.4] - 2026-12-16
+
+- Crop InkML previews around the strokes by default, with configurable margin and an option to keep the canvas frame.
+- Insert new sketches as standard Obsidian or Markdown links according to the user’s preferences.
+- Preview and edit supported composite SVG drawings referenced by links.
+- Keep a separate SVG copy when adding objects to a linked or inline InkML sketch.
+
 ## [0.5.3] - 2026-12-16
 
 - Preview and replay InkML referenced by standard Markdown or Obsidian links.

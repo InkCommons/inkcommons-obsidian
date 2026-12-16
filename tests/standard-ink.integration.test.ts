@@ -15,6 +15,10 @@ vi.mock('obsidian', () => {
   class MarkdownRenderChild { constructor(public containerEl: HTMLElement) {} }
   return { Plugin, TFile, TFolder: class {}, MarkdownRenderChild, MarkdownView: class {}, Modal: class {}, Notice: class {}, PluginSettingTab: class {}, Setting: class {}, Menu: class {}, setIcon: () => {} };
 });
+vi.mock('../src/extended-editor', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/extended-editor')>(),
+  openExtendedEditor: vi.fn(),
+}));
 
 beforeAll(() => {
   const proto = HTMLElement.prototype as any;
@@ -25,6 +29,26 @@ beforeAll(() => {
 });
 
 describe('standard InkML references', () => {
+  it('creates a standard link using Obsidian preferences and the source note', async () => {
+    const { default: Plugin } = await import('../src/main');
+    const { openExtendedEditor } = await import('../src/extended-editor');
+    const { TFile } = await import('obsidian');
+    const note = new (TFile as any)('notes/Test.md', 'md');
+    const file = new (TFile as any)('🕵️ private/✉️ attachments/Drawing.inkml', 'inkml');
+    const editor = { replaceSelection: vi.fn() };
+    const view = { file: note, editor };
+    const app = {
+      workspace: { getActiveViewOfType: () => view },
+      fileManager: { getAvailablePathForAttachment: vi.fn(async () => file.path), generateMarkdownLink: vi.fn(() => '[[🕵️ private/✉️ attachments/Drawing.inkml]]') },
+      vault: { create: vi.fn(async () => file) },
+    };
+    vi.mocked(openExtendedEditor).mockResolvedValueOnce({ status: 'unchanged' });
+    const plugin = new Plugin(app as any, {} as any) as any;
+    await plugin.onload();
+    await plugin.createSketch(editor, view);
+    expect(app.fileManager.generateMarkdownLink).toHaveBeenCalledWith(file, note.path);
+    expect(editor.replaceSelection).toHaveBeenCalledWith('\n[[🕵️ private/✉️ attachments/Drawing.inkml]]\n');
+  });
   it('renders inline InkML and a relative Markdown link, leaving the link intact', async () => {
     const { default: Plugin } = await import('../src/main');
     const { TFile } = await import('obsidian');
@@ -48,10 +72,59 @@ describe('standard InkML references', () => {
     expect(section.querySelector('.inkcommons-preview button[aria-label="Edit drawing"]')).not.toBeNull();
     await plugin.postprocessor(section, ctx);
     expect(section.querySelectorAll('.inkcommons-preview')).toHaveLength(1);
+    app.metadataCache.getFirstLinkpathDest.mockImplementationOnce(() => null as any).mockImplementationOnce(() => file);
+    const encoded = document.createElement('div');
+    encoded.innerHTML = '<p><a class="internal-link" data-href="%F0%9F%95%B5%EF%B8%8F%20private/Drawing%20one.inkml">Drawing</a></p>';
+    await plugin.postprocessor(encoded, ctx);
+    expect(app.metadataCache.getFirstLinkpathDest).toHaveBeenLastCalledWith('🕵️ private/Drawing one.inkml', 'notes/note.md');
+    expect(encoded.querySelector('.inkcommons-preview svg')).not.toBeNull();
     const foreign = xml.replace('<ink xmlns=', '<ink xmlns:extra="urn:example" xmlns=').replace('</ink>', '<extra:unknown/></ink>');
     const foreignBlock = document.createElement('div');
     await plugin.processors.inkml(foreign, foreignBlock, ctx);
     expect(foreignBlock.textContent).toContain('Preview only');
     expect(foreignBlock.querySelector('button[aria-label="Edit drawing"]')).toBeNull();
+  });
+  it('previews InkCommons SVG links without turning unrelated SVG links into drawings', async () => {
+    const { default: Plugin } = await import('../src/main');
+    const { emptyDrawing, toSvg } = await import('@inkcommons/core/editor');
+    const { TFile } = await import('obsidian');
+    const file = new (TFile as any)('notes/composite.svg', 'svg');
+    const drawing = emptyDrawing();
+    drawing.shapes.push({ id: 'r', kind: 'rect', x: 1, y: 2, w: 30, h: 40 });
+    const content = toSvg(drawing);
+    const read = vi.fn(async () => content);
+    const app = { vault: { read }, metadataCache: { getFirstLinkpathDest: () => file } };
+    const plugin = new Plugin(app as any, {} as any) as any;
+    await plugin.onload();
+    const ctx = { sourcePath: 'notes/note.md', addChild: vi.fn() };
+    URL.createObjectURL = vi.fn(() => 'blob:test'); URL.revokeObjectURL = vi.fn();
+    const section = document.createElement('div');
+    section.innerHTML = '<p><a class="internal-link" data-href="composite.svg">Drawing</a></p>';
+    await plugin.postprocessor(section, ctx);
+    expect(section.querySelector('.inkcommons-preview img')).not.toBeNull();
+    expect(section.querySelector('.inkcommons-preview button[aria-label="Edit drawing"]')).not.toBeNull();
+    read.mockResolvedValueOnce('<svg xmlns="http://www.w3.org/2000/svg"/>');
+    const foreign = document.createElement('div');
+    foreign.innerHTML = '<p><a class="internal-link" data-href="unrelated.svg">Other</a></p>';
+    await plugin.postprocessor(foreign, ctx);
+    expect(foreign.querySelector('.inkcommons-preview')).toBeNull();
+  });
+  it('keeps new composite artwork as an SVG when editing linked ink', async () => {
+    const { default: Plugin } = await import('../src/main');
+    const { openExtendedEditor } = await import('../src/extended-editor');
+    const { emptyDrawing, toSvg } = await import('@inkcommons/core/editor');
+    const xml = readFileSync('docs/example-vault/pressure-demo.inkml', 'utf8');
+    const drawing = emptyDrawing(); drawing.shapes.push({ id: 'r', kind: 'rect', x: 1, y: 2, w: 30, h: 40 });
+    const svg = toSvg(drawing);
+    const app = { fileManager: { getAvailablePathForAttachment: vi.fn(async () => 'notes/copy.svg') }, vault: { create: vi.fn(async (path: string) => ({ path })) } };
+    const plugin = new Plugin(app as any, {} as any) as any;
+    await plugin.onload();
+    const ctx = { sourcePath: 'notes/note.md', addChild: vi.fn() };
+    const box = document.createElement('div'), save = vi.fn();
+    vi.mocked(openExtendedEditor).mockResolvedValueOnce({ status: 'saved', text: svg });
+    await plugin.renderStandardInk(box, ctx, xml, save);
+    (box.querySelector('button[aria-label="Edit drawing"]') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(app.vault.create).toHaveBeenCalledWith('notes/copy.svg', svg));
+    expect(save).not.toHaveBeenCalled();
   });
 });
