@@ -1,4 +1,4 @@
-import { RangeSet, StateEffect } from '@codemirror/state';
+import { StateEffect } from '@codemirror/state';
 import { Decoration, ViewPlugin, type EditorView, type ViewUpdate, type DecorationSet } from '@codemirror/view';
 import { editorInfoField, editorLivePreviewField } from 'obsidian';
 import { mountCursiveTyping, type TypingLayer, type TypingOptions, type WordMetric } from './cursive/typing.js';
@@ -34,7 +34,17 @@ export function cursiveExtension(settings: () => TypingOptions, unavailable: () 
         }).range(from, to));
       }
       const next = Decoration.set(marks, true);
-      if (RangeSet.eq([this.spacing], [next])) return false;
+      // A settings change can keep every range intact while changing
+      // the advance of a word. Compare the spacing values explicitly.
+      if (this.spacing.size === next.size) {
+        const a = this.spacing.iter(), b = next.iter();
+        while (a.value && b.value && a.from === b.from && a.to === b.to &&
+          a.value.spec.attributes.style === b.value.spec.attributes.style) {
+          a.next();
+          b.next();
+        }
+        if (!a.value && !b.value) return false;
+      }
       this.view.dispatch({ effects: setSpacing.of(next) });
       return true;
     }

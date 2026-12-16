@@ -4,12 +4,14 @@ Create handwritten sketches in an Obsidian note with a pen, mouse, or touch. Req
 
 [InkCommons website](https://inkcommons.github.io/) · [InkCommons for Obsidian](https://inkcommons.github.io/obsidian/) · [Obsidian Community listing](https://community.obsidian.md/plugins/inkcommons)
 
-## 0.6.0-beta.3 · Experimental build
+## 0.6.0-beta.4 · Experimental build
 
 Test the complete experimental build in a separate vault. This is a pre-release for desktop testing. The stable channel remains on 0.5.7.
 
+Live Preview now draws digits, decimal amounts, punctuation and supported symbols such as €, %, ×, + and =. Switching capital forms or handwriting styles recalculates spacing even when the text stays the same. Unsupported characters keep their regular font.
+
 1. Extract the [field notebook](https://github.com/InkCommons/inkcommons-example-vault/releases/download/field-notebook-1/InkCommons-Field-Notebook.zip) and open it as a new vault.
-2. Install and enable BRAT. Choose **Add beta plugin**, enter `InkCommons/inkcommons-obsidian` and select **0.6.0-beta.3** in the version picker. Enable InkCommons.
+2. Install and enable BRAT. Choose **Add beta plugin**, enter `InkCommons/inkcommons-obsidian` and select **0.6.0-beta.4** in the version picker. Enable InkCommons.
 3. Create a note in Live Preview. Run **InkCommons: Toggle cursive typing in Live Preview** and type a sentence. Configure style, writing speed, accents, dots, t bars and the pen cursor in Settings → InkCommons. The text remains ordinary Markdown.
 4. Open **03 LED indicator** in Reading view and click the pencil. Expand **More tools**, use Select to pick the diagram, then click **Mermaid**. Try **Insert image** with a local PNG or JPEG and annotate it.
 
@@ -98,4 +100,4 @@ Enable **Settings → InkCommons → Cursive typing → Show cursive in Live Pre
 
 Your note remains ordinary Markdown. InkCommons paints supported words locally while you edit. Code, raw URLs and properties keep native text. Long or wrapped words and unsupported characters may use native text. Text selection and caret positions follow the underlying editor, so their alignment inside ligatures is approximate. This requires WebAssembly and CSS Custom Highlights. When unavailable the text stays visible.
 
-This preview includes the generated typing module and declarations from the local InkCommons plugin revision `e7bbaf90ec58ca9a3a76e560076c77bc376d4853` in `src/cursive`. Refresh the module and base styles from `dist/typing.js`, `dist/types/typing.d.ts` and `typing.css` together. Keep the pen pivot at the tip with the barrel extending down toward the writing hand. The drawing integration keeps its existing dependency pin.
+This preview includes the generated typing module and declarations from the local InkCommons plugin revision `ff4e3da9272fa22a5b701c21cdf84b641ec37d92` in `src/cursive`. Refresh the module and base styles from `dist/typing.js`, `dist/types/typing.d.ts` and `typing.css` together. Keep the pen pivot at the tip with the barrel extending down toward the writing hand. The drawing integration keeps its existing dependency pin.

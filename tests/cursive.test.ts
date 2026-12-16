@@ -37,6 +37,15 @@ it('mounts only in enabled Live Preview notes and preserves text and cursor', ()
     expect(align([{ range, tracking: -0.8 }])).toBe(true);
     expect(view.contentDOM.querySelector<HTMLElement>('.inkcommons-word')?.style.letterSpacing).toBe('-0.8px');
     expect(view.state.doc.toString()).toBe('École');
+    // Changing the capital mode changes the width of the same word.
+    const realign = () => {
+      const current = document.createRange();
+      current.selectNodeContents(view.contentDOM.querySelector('.inkcommons-word')!.firstChild!);
+      return align([{ range: current, tracking: 1.25 }]);
+    };
+    expect(realign()).toBe(true);
+    expect(view.contentDOM.querySelector<HTMLElement>('.inkcommons-word')?.style.letterSpacing).toBe('1.25px');
+    expect(realign()).toBe(false);
     view.dispatch({ changes: { from: 5, insert: 's' }, selection: { anchor: 6 }, userEvent: 'input.type' });
     expect(layer.refresh).toHaveBeenCalledWith(true);
     options = { ...options, animate: false };
