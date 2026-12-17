@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-17
+
 - Require Obsidian 1.13.0 or later. Settings use Obsidian's declarative settings API.
 
 ## [0.7.0] - 2026-12-16
