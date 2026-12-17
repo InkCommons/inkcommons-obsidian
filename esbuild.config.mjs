@@ -39,6 +39,8 @@ css.walkDecls(decl => {
   if (/^font(-family)?$/i.test(decl.prop)) decl.value = decl.value.replace(/\bui-monospace\b/g, 'var(--font-monospace)');
   const next = decl.next();
   if (next?.type === 'decl' && next.prop === decl.prop && /\dvh\b/.test(decl.value) && decl.value.replace(/(\d)vh\b/g, '$1dvh') === next.value) decl.remove();
+  // Keep only the `content` with alternative text (Chromium 77, Safari 17.4) over its plain fallback.
+  else if (next?.type === 'decl' && decl.prop === 'content' && next.prop === 'content' && next.value.startsWith(decl.value + ' /')) decl.remove();
 });
 // The editor opens in an Obsidian modal and is never printed.
 css.walkAtRules('media', atRule => { if (/^print$/i.test(atRule.params.trim())) atRule.remove(); });

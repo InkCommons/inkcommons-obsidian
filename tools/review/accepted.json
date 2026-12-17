@@ -1,0 +1,34 @@
+[
+  {
+    "file": "styles.css", "rule": "plugin/no-unsupported-browser-features", "contains": "text-decoration: underline var(--link-color, LinkText)",
+    "reason": "Copied from src/cursive/typing.css. ::highlight() only accepts a few properties; the link underline needs its own colour because the highlight hides the text colour. Chromium supports it."
+  },
+  {
+    "file": "src/cursive/typing.css", "rule": "plugin/no-unsupported-browser-features", "contains": "text-decoration: underline var(--link-color, LinkText)",
+    "reason": "Same rule as above, in the vendored source."
+  },
+  {
+    "file": "styles.css", "rule": "plugin/no-unsupported-browser-features", "contains": ".diff del {",
+    "reason": "Core editor style: a coloured line-through for deleted text. Chromium supports text-decoration-color."
+  },
+  {
+    "file": "styles.css", "rule": "selector-pseudo-class-disallowed-list", "contains": ":has(.cm-embed-block)",
+    "reason": "Copied from src/cursive/typing.css (inkcommons-plugin). Keeps native text on lines with an embed. Fix upstream with a line class."
+  },
+  {
+    "file": "src/cursive/typing.css", "rule": "selector-pseudo-class-disallowed-list", "contains": ":has(.cm-embed-block)",
+    "reason": "Same rule as above, in the vendored source."
+  },
+  {
+    "file": "styles.css", "rule": "selector-pseudo-class-disallowed-list", "contains": ".draw-sheet:has(> .draw-stage:focus-visible)",
+    "reason": "Core drawing editor: keyboard focus ring around the sheet. Scoped to the editor modal. Fix in inkcommons-core."
+  },
+  {
+    "file": "styles.css", "rule": "selector-pseudo-class-disallowed-list", "contains": ".draw-body:has(> .draw-library:not([hidden]))",
+    "reason": "Core drawing editor: room for the symbol library. Scoped to the editor modal. Fix in inkcommons-core."
+  },
+  {
+    "file": "styles.css", "rule": "selector-pseudo-class-disallowed-list", "contains": ".draw-body:has(> .draw-side:not([hidden]))",
+    "reason": "Core drawing editor: room for the objects panel, which follows the canvas in the DOM. Scoped to the editor modal. Fix in inkcommons-core."
+  }
+]

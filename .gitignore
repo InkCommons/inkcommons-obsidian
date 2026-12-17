@@ -34,3 +34,12 @@
 !/vendor/core.patch
 !/prepare-preview.mjs
 !/.gitattributes
+!/AGENTS.md
+!/CLAUDE.md
+!/.githooks/
+!/.githooks/**
+!/tools/
+!/tools/*.mjs
+!/tools/review/
+!/tools/review/*.mjs
+!/tools/review/*.json

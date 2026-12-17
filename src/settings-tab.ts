@@ -1,4 +1,4 @@
-import { PluginSettingTab, Setting, type App, type Plugin, type SettingControl, type SettingDefinition, type SettingDefinitionItem } from 'obsidian';
+import { PluginSettingTab, type App, type Plugin, type SettingDefinition, type SettingDefinitionItem } from 'obsidian';
 import { typingOptions, type TypingOptions } from './cursive/typing.js';
 import type { FlattenMode, FolderMode, InkSettings } from './storage';
 
@@ -33,7 +33,7 @@ const rangeError = (min: number, max: number) => (value: number) => inRange(valu
 export class InkSettingsTab extends PluginSettingTab {
   constructor(app: App, private owner: Plugin & SettingsOwner) { super(app, owner); }
 
-  /** Obsidian 1.13+ renders and indexes these for settings search. */
+  /** Obsidian renders and indexes these for settings search. */
   getSettingDefinitions(): SettingDefinitionItem[] {
     const folderMode = () => this.owner.settings.folderMode;
     return [
@@ -76,7 +76,7 @@ export class InkSettingsTab extends PluginSettingTab {
   }
 
   /** Validates a change and routes it to the plugin. Unknown keys and invalid values are ignored. */
-  async apply(key: string, value: unknown): Promise<void> {
+  private async apply(key: string, value: unknown): Promise<void> {
     const { owner } = this, { settings } = owner;
     if (key.startsWith('typing.elements.')) {
       const element = key.slice(16);
@@ -102,51 +102,5 @@ export class InkSettingsTab extends PluginSettingTab {
     else if ((key === 'fixedFolder' || key === 'relativeFolder') && typeof value === 'string') settings[key] = value;
     else return;
     await owner.persistSettings();
-  }
-
-  /** Fallback for Obsidian versions before 1.13, rendered from the same definitions. */
-  display(): void {
-    const { containerEl } = this;
-    containerEl.empty();
-    for (const item of this.getSettingDefinitions()) {
-      if (!('type' in item) || item.type !== 'group') continue;
-      if (item.heading) new Setting(containerEl).setName(item.heading).setHeading();
-      for (const entry of item.items ?? []) {
-        if (!('control' in entry) || !entry.control) continue;
-        if (typeof entry.visible === 'function' ? !entry.visible() : entry.visible === false) continue;
-        const setting = new Setting(containerEl).setName(entry.name);
-        if (typeof entry.desc === 'string') setting.setDesc(entry.desc);
-        this.renderControl(setting, entry.control);
-      }
-    }
-  }
-
-  private renderControl(setting: Setting, control: SettingControl): void {
-    const { key } = control;
-    const change = async (value: unknown) => { await this.apply(key, value); if (key === 'folderMode') this.display(); };
-    const current = this.getControlValue(key);
-    switch (control.type) {
-      case 'toggle':
-        setting.addToggle(toggle => toggle.setValue(current === true).onChange(change));
-        break;
-      case 'dropdown':
-        setting.addDropdown(dropdown => dropdown.addOptions(control.options).setValue(String(current)).onChange(change));
-        break;
-      case 'slider':
-        setting.addSlider(slider => slider.setLimits(control.min, control.max, control.step).setValue(Number(current)).onChange(change));
-        break;
-      case 'number':
-        setting.addText(text => {
-          text.inputEl.type = 'number';
-          if (control.min !== undefined) text.inputEl.min = String(control.min);
-          if (control.max !== undefined) text.inputEl.max = String(control.max);
-          if (control.step !== undefined) text.inputEl.step = String(control.step);
-          text.setValue(String(current)).onChange(value => change(Number(value)));
-        });
-        break;
-      case 'text':
-        setting.addText(text => text.setPlaceholder(control.placeholder ?? '').setValue(String(current)).onChange(change));
-        break;
-    }
   }
 }

@@ -1,6 +1,6 @@
 # InkCommons for Obsidian
 
-Create handwritten sketches in an Obsidian note with a pen, mouse, or touch. Requires Obsidian 1.6.6 or later. Try it in a sample vault before using it with important notes.
+Create handwritten sketches in an Obsidian note with a pen, mouse, or touch. Requires Obsidian 1.13.0 or later. Try it in a sample vault before using it with important notes.
 
 [InkCommons website](https://inkcommons.github.io/) · [InkCommons for Obsidian](https://inkcommons.github.io/obsidian/) · [Obsidian Community listing](https://community.obsidian.md/plugins/inkcommons)
 
