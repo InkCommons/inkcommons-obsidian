@@ -1,0 +1,4 @@
+#!/bin/sh
+# Blocks the push unless the build, the tests and the Obsidian review checks pass.
+# See AGENTS.md. Do not bypass with --no-verify.
+exec npm run --silent check

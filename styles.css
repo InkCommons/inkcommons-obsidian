@@ -131,8 +131,7 @@
   padding: 16px; border-radius: var(--radius); border-left: 6px solid var(--accent);
   display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 10px;
 }
-.inkcommons-editor-host .card[data-icon]::before {
-  content: attr(data-icon); content: attr(data-icon) / '';
+.inkcommons-editor-host .card[data-icon]::before { content: attr(data-icon) / '';
   font-size: 2rem; line-height: 1; font-weight: 400;
 }
 .inkcommons-editor-host .card:hover[data-icon]::before { transform: scale(1.08); }
@@ -530,7 +529,7 @@
 /* DEVSYNC-011: the documents of this browser and the history of synchronisations. */
 /* DOC-053: the named paragraph styles. */
 /* Icons of the other buttons (button(…, { icon })), drawn before their name. */
-.inkcommons-editor-host button[data-icon]:not(.card):not(.template-card):not(.template-tab):not(.start-link):not(.folder-file)::before { content: attr(data-icon) ' '; content: attr(data-icon) ' ' / ''; }
+.inkcommons-editor-host button[data-icon]:not(.card):not(.template-card):not(.template-tab):not(.start-link):not(.folder-file)::before { content: attr(data-icon) ' ' / ''; }
 /* DRAW-019: the views of drawings and paintings zoom and pan by themselves (wheel, middle button, two fingers). */
 .inkcommons-editor-host .draw-scroll { touch-action: none; overscroll-behavior: contain; }
 .inkcommons-editor-host .draw-scroll.panning { cursor: grabbing; }

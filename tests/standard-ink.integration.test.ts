@@ -83,12 +83,12 @@ it('migrates old cursive settings and saves independent content choices from the
   const old = { enabled: true, hand: 'ronde', links: true, speed: 2 };
   plugin.loadData = async () => ({ typing: old });
   await plugin.onload();
-  plugin.tab.display();
-  const toggles = plugin.tab.toggles;
-  for (const label of ['paragraphs', 'list items', 'tasks', 'block quotes', 'headings', 'tables', 'callouts', 'footnotes', 'links'])
-    expect(toggles.get('Cursive ' + label)?.value).toBe(true);
-  await toggles.get('Cursive headings').change(false);
-  await toggles.get('Cursive tables').change(false);
+  const tab = plugin.tab;
+  for (const key of ['paragraphs', 'lists', 'tasks', 'quotes', 'headings', 'tables', 'callouts', 'footnotes'])
+    expect(tab.getControlValue('typing.elements.' + key)).toBe(true);
+  expect(tab.getControlValue('typing.links')).toBe(true);
+  await tab.setControlValue('typing.elements.headings', false);
+  await tab.setControlValue('typing.elements.tables', false);
   const saved = plugin.saved.at(-1);
   expect(saved.typing).toMatchObject({
     ...old,

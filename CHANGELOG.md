@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Require Obsidian 1.13.0 or later. Settings use Obsidian's declarative settings API.
+
 ## [0.7.0] - 2026-12-16
 
 - Choose cursive independently for paragraphs, list items, tasks, block quotes, headings, tables, callouts and footnotes. All eight switches default to on when cursive is enabled.

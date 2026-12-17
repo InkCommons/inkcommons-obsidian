@@ -1,5 +1,8 @@
 import { editDrawing, drawingContent, drawingFormat, drawingSvg, drawingStatus, fromInkml, toInkml, fromSvg, toSvg, flattenInkTiming } from '@inkcommons/core/editor/host';
-import type { EditorStorage, MermaidRenderer } from '@inkcommons/core/editor/host';
+import type { EditorStorage } from '@inkcommons/core/editor/host';
+// Declared here: the public Core typings only gain this type through vendor/core.patch.
+import type { renderMermaid } from '../vendor/mermaid/render-mermaid.mjs';
+type MermaidRenderer = typeof renderMermaid;
 import { requireSafeSvg } from './safe-svg';
 
 export { drawingFormat, drawingSvg, drawingStatus, flattenInkTiming };
