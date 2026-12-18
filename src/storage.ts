@@ -1,4 +1,5 @@
 import { defaults, type TypingOptions } from './cursive/typing.js';
+import { DEFAULT_DRAWING_THEME, type DrawingTheme } from './drawing-theme';
 import { PAPER_KINDS, standardPaper, type Paper, type PaperKind } from './paper';
 export type FolderMode = 'obsidian' | 'fixed' | 'relative';
 export type FlattenMode = 'ask' | 'copy' | 'overwrite';
@@ -21,6 +22,8 @@ export interface InkSettings {
   paperMargin: boolean;
   /** Show the paper behind sketches in reading view and Live Preview. */
   paperInPreview: boolean;
+  /** Theme of the drawing editor and of drawing previews: Auto follows Obsidian. Display only. */
+  drawingTheme: DrawingTheme;
   /** Paper chosen in the editor for an InkML file, by vault path; InkML cannot hold it. */
   paperByFile: Record<string, PaperKind>;
   cropPreview: boolean; cropPadding: number; showFilename: boolean;
@@ -29,7 +32,7 @@ export interface InkSettings {
   recognitionDebug: boolean;
   editorData: Record<string, string>;
 }
-export const DEFAULT_SETTINGS: InkSettings = { typing: { ...defaults }, folderMode: 'obsidian', fixedFolder: 'InkCommons', relativeFolder: 'InkCommons', flattenMode: 'ask', paper: 'squares', gridStepMm: 5, ruledStepMm: 8, seyesStepMm: 8, paperMargin: true, paperInPreview: true, paperByFile: {}, cropPreview: true, cropPadding: 20, showFilename: false, recognitionLanguage: 'en', recognitionOutput: 'auto', recognitionMarkOrder: 'strokes', recognitionDebug: false, editorData: {} };
+export const DEFAULT_SETTINGS: InkSettings = { typing: { ...defaults }, folderMode: 'obsidian', fixedFolder: 'InkCommons', relativeFolder: 'InkCommons', flattenMode: 'ask', paper: 'squares', gridStepMm: 5, ruledStepMm: 8, seyesStepMm: 8, paperMargin: true, paperInPreview: true, drawingTheme: DEFAULT_DRAWING_THEME, paperByFile: {}, cropPreview: true, cropPadding: 20, showFilename: false, recognitionLanguage: 'en', recognitionOutput: 'auto', recognitionMarkOrder: 'strokes', recognitionDebug: false, editorData: {} };
 export const PAPER_SPACING_RANGE = { gridStepMm: [1, 100], ruledStepMm: [2, 50], seyesStepMm: [2, 50] } as const;
 
 export const isPaperKind = (value: unknown): value is PaperKind => typeof value === 'string' && (PAPER_KINDS as readonly string[]).includes(value);

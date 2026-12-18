@@ -118,9 +118,15 @@ Sketches can be drawn on blank paper, squares (5 mm by default), ruled lines, Se
 
 - In **Settings → InkCommons → Paper**, choose the default paper. Set the spacing of squares and dots, ruled lines and Seyès squares in millimetres, and whether ruled and Seyès paper have a margin line. Millimetres use the CSS reference of 96 pixels per inch; they are not calibrated physical measurements on every screen. The squares spacing is also the snap step.
 - In the drawing editor, use the paper menu of the toolbar to choose the paper of the current sketch. Press G to show or hide the paper. The paper of an SVG drawing is saved in the drawing's metadata. InkML files keep only the ink: InkCommons remembers the paper chosen for an InkML file in its plugin data, follows renames and forgets deleted files. Choosing the default paper again makes the sketch follow the default.
-- Turn on **Show paper in notes** to display the paper behind sketches in reading view and Live Preview. The paper is a separate layer under the ink and is never saved into the ink or the exported pictures. Previews keep a light paper in dark themes, as the editor does.
+- Turn on **Show paper in notes** to display the paper behind sketches in reading view and Live Preview. The paper is a separate layer under the ink and is never saved into the ink or the exported pictures. Previews use the drawing theme, as the editor does.
 
 Upgrading from 0.7 keeps your grid as the 5 mm squares default (or blank paper if you had hidden the grid). **Show paper in notes** starts off after an upgrade, so notes look as before, and on for new installations.
+
+## Drawing theme
+
+In **Settings → InkCommons → Drawings → Drawing theme**, choose **Light** (the default), **Dark** or **Auto (follow Obsidian)**. The theme applies to the drawing editor (sheet, paper, ink and toolbars), the simple ink editor and the drawings in notes: reading view, Live Preview, inline `inkml` blocks, `inkcommons` blocks and links to drawings. With Light, the sheet stays white even in a dark Obsidian theme. Auto changes with Obsidian's theme, and changing the setting updates open editors and notes without reloading.
+
+Dark is a display filter, the one the InkCommons Core editor uses for dark paper: white paper turns black, black and very dark ink turn white or very light, and other colours keep their hue with their lightness turned round (dark red shows light red). The stored ink, the files and the pictures exported from the editor never change, and the colour palette shows each colour as it will be drawn. Pictures placed in a drawing keep their own colours.
 
 ## Cursive typing
 
