@@ -35,7 +35,7 @@
   .inkcommons-type-quotes > .cm-content > .HyperMD-quote:not(.HyperMD-list-line, .HyperMD-task-line),
   .inkcommons-type-footnotes > .cm-content > .HyperMD-footnote,
   .inkcommons-type-tables > .cm-content > .HyperMD-table-row
-):not(.HyperMD-codeblock, .HyperMD-frontmatter, .HyperMD-math, .HyperMD-comment, .HyperMD-header, [class*="HyperMD-header-"], :has(.cm-embed-block)) {
+):not(.HyperMD-codeblock, .HyperMD-frontmatter, .HyperMD-math, .HyperMD-comment, .HyperMD-header, [class*="HyperMD-header-"], .inkcommons-embed-line) {
   font-size: 1.45em;
   font-family: Georgia, serif;
   line-height: 2.15;
@@ -70,8 +70,4 @@
 /* Keep the editor's original hit target even inside a width adjustment. */
 .inkcommons-typing-host :is(.cm-underline, a[href]) .inkcommons-word {
   pointer-events: none;
-}
-/* A transparent highlight would otherwise hide the native underline. */
-.inkcommons-typing-host :is(.cm-underline, a[href])::highlight(inkcommons-cursive) {
-  text-decoration: underline var(--link-color, LinkText);
 }

@@ -8,6 +8,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { obsidian } from './stylelint.config.mjs';
 
 const tools = dirname(fileURLToPath(import.meta.url));
 const root = join(tools, '..', '..');
@@ -49,7 +50,9 @@ for (const result of results) {
     const match = accepted.findIndex(entry => entry.file === file && entry.rule === warning.rule && line.includes(entry.contains));
     if (match >= 0) { used.add(match); continue; }
     failed = true;
-    console.log(`${file}:${warning.line}:${warning.column}  ${warning.text}`);
+    // The review names the Obsidian release instead of its Chromium version.
+    const text = warning.text.replace(`Chrome ${obsidian.chrome}`, obsidian.label);
+    console.log(`${file}:${warning.line}:${warning.column}  ${text}`);
   }
 }
 accepted.forEach((entry, i) => {

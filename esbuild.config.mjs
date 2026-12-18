@@ -24,12 +24,25 @@ const stripOptional = selector => {
   return out;
 };
 const used = selector => [...stripOptional(selector).matchAll(/\.(-?[A-Za-z_][\w-]*)/g)].every(([, name]) => known(name));
+// The Obsidian review rejects :has, which invalidates selectors broadly. src/editor-state.ts
+// sets these classes on the ancestor instead, with the same conditions.
+const withoutHas = new Map([
+  ['.draw-sheet:has(> .draw-stage:focus-visible)', '.draw-sheet.inkcommons-stage-focus-visible'],
+  ['.draw-full .draw-body:has(> .draw-library:not([hidden])) .draw-scroll', '.draw-full .draw-body.inkcommons-library-shown .draw-scroll'],
+  ['.draw-full .draw-body:has(> .draw-side:not([hidden])) .draw-scroll', '.draw-full .draw-body.inkcommons-side-shown .draw-scroll'],
+]);
+// Kept only because "diff" appears in translation keys: the drawing editor never creates a
+// `.diff` element (the version comparison is not part of it).
+const unused = new Set(['.diff del', '.diff ins']);
 const css = postcss.parse(readFileSync('node_modules/@inkcommons/core/dist/styles.css', 'utf8') + '\n' + readFileSync('node_modules/@inkcommons/core/dist/timeline.css', 'utf8'));
 css.walkRules(rule => {
   for (let parent = rule.parent; parent; parent = parent.parent) {
     if (parent.type === 'atrule' && /keyframes$/i.test(parent.name)) return;
   }
-  const selectors = rule.selectors.filter(used).filter(selector => !/(^|[\s>+~,(])(?::root|html|body)(?=$|[\s>+~.#:[,(])/.test(selector));
+  const selectors = rule.selectors.filter(used).filter(selector => !unused.has(selector)).filter(selector => !/(^|[\s>+~,(])(?::root|html|body)(?=$|[\s>+~.#:[,(])/.test(selector))
+    .map(selector => withoutHas.get(selector) ?? selector);
+  const has = selectors.find(selector => selector.includes(':has('));
+  if (has) throw new Error(`styles.css: replace :has in "${has}" with a class set by the plugin (see withoutHas).`);
   if (selectors.length) rule.selectors = selectors.map(selector => `${scope} ${selector}`);
   else rule.remove();
 });
