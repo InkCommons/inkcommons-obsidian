@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Copy the text of a handwritten InkML sketch with **Copy recognised text**, from the sketch menu, the context menu, the clipboard button or the new command for the sketch at the cursor. Strokes are split into lines, and each line is recognised locally by the bundled InkCommons recogniser (WebAssembly, 0e77e06). Low-confidence and unread lines are reported, and empty results are never copied.
+- Choose the recognition language (French or English), the output type (Automatic, Text, Number, Alphanumeric or Inline maths) and how delayed marks are read in **Settings → InkCommons → Handwriting recognition**.
+- On first use, and only after you confirm, download the M2.7b research preview model (1.0 MB) and the language model of the chosen language (2.6 to 3.9 MB) from Hugging Face at a pinned revision. Every file is checked against a pinned SHA-256 digest and stored in the plugin folder. No ink leaves the device.
+- main.js grows by 0.46 MB, to 4.5 MB, with the compressed recogniser.
+
 ## [0.7.1] - 2026-12-17
 
 - Require Obsidian 1.13.0 or later. Settings use Obsidian's declarative settings API.

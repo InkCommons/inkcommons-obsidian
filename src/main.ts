@@ -1,11 +1,11 @@
 import { cursiveExtension } from './cursive-extension';
 import { typingOptions, type TypingOptions } from './cursive/typing.js';
-import { App, Component, Editor, MarkdownRenderChild, MarkdownView, type MarkdownPostProcessorContext, Menu, Modal, Notice, Plugin, TFile, TFolder, editorInfoField, setIcon } from 'obsidian';
+import { App, Component, Editor, MarkdownRenderChild, MarkdownView, type MarkdownPostProcessorContext, Menu, Modal, Notice, Plugin, TFile, TFolder, editorInfoField, getLanguage, requestUrl, setIcon } from 'obsidian';
 import { emptyDrawing, newId, type Drawing, type FreeShape } from '@inkcommons/core';
 import { parseOwned, serialize } from './sketch';
 import { ReplayControls } from './replay-controls';
 import { removeSketchBlock } from './empty-sketch';
-import { DEFAULT_SETTINGS, resolveSketchFolder, type InkSettings } from './storage';
+import { DEFAULT_SETTINGS, recognitionSettings, resolveSketchFolder, type InkSettings, type RecognitionLanguage } from './storage';
 import { createSketchActions } from './sketch-actions';
 import { flattenTiming, insertSketchCopy, replaceSketchPath } from './flatten';
 import { openExtendedEditor, drawingFormat, drawingSvg, drawingStatus, flattenComposite } from './extended-editor';
@@ -19,6 +19,11 @@ import { replaceInlineInkml } from './inline-ink';
 import { createInkLivePreview, type LiveInkReference } from './live-preview';
 import { removeLinkAt } from './link-removal';
 import { InkSettingsTab } from './settings-tab';
+import { inkmlStrokes } from './recognition/lines';
+import { formatBytes, loadModelFiles, missingModelFiles, MODEL_REPOSITORY, MODEL_REVISION, modelFolder, type ModelFile, type ModelIo } from './recognition/model';
+import { describeLines, truncate } from './recognition/recognise';
+import { RecognitionWorker } from './recognition/runtime';
+import { sketchAtCursor } from './recognition/cursor';
 
 
 class SketchModal extends Modal {
@@ -140,12 +145,35 @@ class DeleteAttachmentModal extends Modal {
   onClose(): void { this.contentEl.empty(); this.complete(this.confirmed); }
 }
 
+class ModelDownloadModal extends Modal {
+  private confirmed = false;
+  constructor(app: App, private files: ModelFile[], private language: RecognitionLanguage, private complete: (confirmed: boolean) => void) { super(app); }
+  onOpen(): void {
+    this.titleEl.setText('Download handwriting recognition files?');
+    const total = this.files.reduce((sum, file) => sum + file.bytes, 0);
+    const name = this.language === 'fr' ? 'French' : 'English';
+    this.contentEl.createEl('p', { text: `To recognise handwriting, InkCommons needs the research preview model and the ${name} 4-gram language model. It will download ${formatBytes(total)} once from Hugging Face (${MODEL_REPOSITORY}, revision ${MODEL_REVISION.slice(0, 7)}):` });
+    const list = this.contentEl.createEl('ul');
+    for (const file of this.files) list.createEl('li', { text: `${file.path} (${formatBytes(file.bytes)})` });
+    this.contentEl.createEl('p', { text: 'Each file is checked against a pinned SHA-256 digest and stored in the plugin folder. Recognition then runs locally on this device: no ink leaves the device.' });
+    const buttons = this.contentEl.createDiv('inkcommons-sketch-actions');
+    buttons.createEl('button', { text: 'Cancel' }).onclick = () => this.close();
+    buttons.createEl('button', { text: 'Download', cls: 'mod-cta' }).onclick = () => { this.confirmed = true; this.close(); };
+  }
+  onClose(): void { this.contentEl.empty(); this.complete(this.confirmed); }
+}
+
+/** What to recognise: the text of an InkML sketch, or an SVG drawing, which has no pen strokes. */
+type RecognitionSource = { xml: string } | { svg: true };
+
 type RemoveAttachment = (deleteFile: boolean, original: string) => Promise<void>;
 type PrepareReferenceRemoval = () => Promise<() => Promise<void>>;
 
 export default class InkCommonsPlugin extends Plugin {
   settings: InkSettings = { ...DEFAULT_SETTINGS };
   private newEditor: AbortController | null = null;
+  private recognition = new RecognitionWorker();
+  private recognising = false;
   private settingsWrites: Promise<void> = Promise.resolve();
   readonly editorStorage: EditorStorage = {
     getItem: key => this.settings.editorData[key] ?? null,
@@ -169,6 +197,7 @@ export default class InkCommonsPlugin extends Plugin {
   onunload(): void {
     this.cursive.dispose();
     this.newEditor?.abort();
+    this.recognition.dispose();
     for (const paragraph of this.filenameParagraphs) paragraph.classList.remove('inkcommons-hidden-filename');
     this.filenameParagraphs.clear();
   }
@@ -192,6 +221,7 @@ export default class InkCommonsPlugin extends Plugin {
     if (typeof this.settings.cropPreview !== 'boolean') this.settings.cropPreview = true;
     if (!Number.isFinite(this.settings.cropPadding) || this.settings.cropPadding < 0 || this.settings.cropPadding > 200) this.settings.cropPadding = 20;
     if (!Number.isFinite(this.settings.gridStepMm) || this.settings.gridStepMm < 1 || this.settings.gridStepMm > 100) this.settings.gridStepMm = 5;
+    Object.assign(this.settings, recognitionSettings(saved, getLanguage()));
     const live = createInkLivePreview(this.app, (box, file, notePath, reference) => {
       let disposed = false;
       const component = new Component(); component.load();
@@ -223,6 +253,9 @@ export default class InkCommonsPlugin extends Plugin {
     this.addCommand({ id: 'new-sketch', name: 'Create handwritten sketch', editorCallback: (editor, view) => {
       if (view instanceof MarkdownView) void this.createSketch(editor, view);
       else new Notice('Open a note in the main editor first.');
+    } });
+    this.addCommand({ id: 'copy-recognised-text', name: 'Copy recognised text of the sketch at the cursor', editorCallback: (editor, view) => {
+      void this.copySketchAtCursor(editor, view.file?.path ?? '');
     } });
     this.addRibbonIcon('pencil', 'Create handwritten sketch', () => {
       const view = this.app.workspace.getActiveViewOfType(MarkdownView);
@@ -318,10 +351,12 @@ export default class InkCommonsPlugin extends Plugin {
         const unlink = (): void => { void removeSketch(false); };
         const remove = (): void => { void removeSketch(true); };
         const flatten = (): void => { void createUntimedCopy(); };
+        const copyText = (): void => { void this.copyRecognisedText(file.extension === 'inkml' ? { xml } : { svg: true }); };
         const makeMenu = (): Menu => {
           const menu = new Menu();
           menu.addItem(item => item.setTitle('Edit drawing').setIcon('pencil').onClick(advanced));
           if (file.extension === 'inkml') menu.addItem(item => item.setTitle('Simple ink editor').setIcon('pen-line').onClick(edit));
+          menu.addItem(item => item.setTitle('Copy recognised text').setIcon('clipboard-copy').onClick(copyText));
           menu.addItem(item => item.setTitle('Flatten timing').setIcon('copy').onClick(flatten));
           menu.addItem(item => item.setTitle('Remove from note').setIcon('unlink').onClick(unlink));
           menu.addItem(item => item.setTitle('Remove from note and delete file').setIcon('trash').onClick(remove));
@@ -354,7 +389,7 @@ export default class InkCommonsPlugin extends Plugin {
             const replayHost = box.createDiv('inkcommons-replay');
             replay = new ReplayControls(replayHost, drawing, current => render(svg, current), setIcon);
           }
-          box.appendChild(createSketchActions(advanced, more, setIcon));
+          box.appendChild(createSketchActions(advanced, more, setIcon, drawing?.shapes.length ? copyText : null));
         };
         const editAdvanced = async (): Promise<void> => {
           if (editorAbort) return;
@@ -484,11 +519,16 @@ export default class InkCommonsPlugin extends Plugin {
         replay = new ReplayControls(box.createDiv('inkcommons-replay'), drawing, current => render(svg, current), setIcon);
       }
       if (!canonical) box.createEl('p', { text: 'Preview only: this InkML contains data that cannot safely be rewritten.', cls: 'inkcommons-warning' });
-      if (remove) this.addStandardActions(box, canonical ? () => { void edit(); } : null, deleteFile => { void remove(deleteFile, source); });
-      else if (canonical) {
-        const button = box.createEl('button', { cls: 'clickable-icon inkcommons-icon-button', attr: { 'aria-label': 'Edit drawing', title: 'Edit drawing' } });
-        setIcon(button, 'pencil');
-        button.addEventListener('click', () => { void edit(); });
+      const copyText = drawing.shapes.length ? () => { void this.copyRecognisedText({ xml: source }); } : null;
+      if (remove) this.addStandardActions(box, canonical ? () => { void edit(); } : null, deleteFile => { void remove(deleteFile, source); }, copyText, true);
+      else {
+        const icon = (label: string, name: string, action: () => void): void => {
+          const button = box.createEl('button', { cls: 'clickable-icon inkcommons-icon-button', attr: { 'aria-label': label, title: label } });
+          setIcon(button, name);
+          button.addEventListener('click', action);
+        };
+        if (canonical) icon('Edit drawing', 'pencil', () => { void edit(); });
+        if (copyText) icon('Copy recognised text', 'clipboard-copy', copyText);
       }
     };
     const edit = async (): Promise<void> => {
@@ -535,7 +575,7 @@ export default class InkCommonsPlugin extends Plugin {
       previewUrl = URL.createObjectURL(new Blob([picture], { type: 'image/svg+xml' }));
       box.createEl('img', { attr: { src: previewUrl, alt: 'Drawing' } });
       box.createEl('p', { text: 'Replay is not yet available for composite drawings.', cls: 'inkcommons-warning' });
-      if (remove) this.addStandardActions(box, () => { void edit(); }, deleteFile => { void remove(deleteFile, source); });
+      if (remove) this.addStandardActions(box, () => { void edit(); }, deleteFile => { void remove(deleteFile, source); }, () => { void this.copyRecognisedText({ svg: true }); });
       else {
         const button = box.createEl('button', { cls: 'clickable-icon inkcommons-icon-button', attr: { 'aria-label': 'Edit drawing', title: 'Edit drawing' } });
         setIcon(button, 'pencil'); button.addEventListener('click', () => { void edit(); });
@@ -558,17 +598,91 @@ export default class InkCommonsPlugin extends Plugin {
     };
     try { await show(); } catch (error) { if (!disposed) box.setText(`InkCommons: ${error instanceof Error ? error.message : String(error)}`); }
   }
-  private addStandardActions(box: HTMLElement, edit: (() => void) | null, remove: (deleteFile: boolean) => void): void {
+  private addStandardActions(box: HTMLElement, edit: (() => void) | null, remove: (deleteFile: boolean) => void, copyText: (() => void) | null = null, copyButton = false): void {
     const makeMenu = (): Menu => {
       const menu = new Menu();
       if (edit) menu.addItem(item => item.setTitle('Edit drawing').setIcon('pencil').onClick(edit));
+      if (copyText) menu.addItem(item => item.setTitle('Copy recognised text').setIcon('clipboard-copy').onClick(copyText));
       menu.addItem(item => item.setTitle('Remove from note').setIcon('unlink').onClick(() => remove(false)));
       menu.addItem(item => item.setTitle('Remove from note and delete file').setIcon('trash').onClick(() => remove(true)));
       return menu;
     };
     const more = (button: HTMLButtonElement): void => { const rect = button.getBoundingClientRect(); makeMenu().showAtPosition({ x: rect.left, y: rect.bottom }, button.ownerDocument); };
     box.oncontextmenu = event => { event.preventDefault(); event.stopPropagation(); makeMenu().showAtMouseEvent(event); };
-    box.appendChild(createSketchActions(edit, more, setIcon));
+    box.appendChild(createSketchActions(edit, more, setIcon, copyButton ? copyText : null));
+  }
+  /** Copies the sketch at the cursor: an `inkcommons` block, an inline `inkml` block or a link to a drawing. */
+  private async copySketchAtCursor(editor: Editor, notePath: string): Promise<void> {
+    const cursor = editor.getCursor();
+    const found = sketchAtCursor(editor.getValue().split('\n'), cursor.line, cursor.ch);
+    if (!found) { new Notice('Place the cursor on a sketch block or on a link to a sketch.'); return; }
+    if (found.kind === 'inline') { await this.copyRecognisedText({ xml: found.xml }); return; }
+    const file = found.kind === 'block' ? this.app.vault.getAbstractFileByPath(found.path) : this.resolveSketchLink(found.target, notePath);
+    if (!(file instanceof TFile) || !['inkml', 'svg'].includes(file.extension.toLowerCase())) { new Notice('InkCommons sketch not found.'); return; }
+    if (file.extension.toLowerCase() === 'svg') { await this.copyRecognisedText({ svg: true }); return; }
+    try { await this.copyRecognisedText({ xml: await this.app.vault.read(file) }); }
+    catch (error) { new Notice(`InkCommons: ${error instanceof Error ? error.message : String(error)}`, 10000); }
+  }
+  /** Recognises the sketch line by line and copies the text. The clipboard is never changed to empty text. */
+  async copyRecognisedText(source: RecognitionSource): Promise<void> {
+    if ('svg' in source) { new Notice('This drawing is an SVG picture without pen strokes. Only InkML sketches can be recognised.', 8000); return; }
+    if (this.recognising) { new Notice('Recognition is already running.'); return; }
+    let strokes;
+    try { strokes = inkmlStrokes(source.xml); }
+    catch (error) { new Notice(`InkCommons: cannot read the strokes of this sketch. ${error instanceof Error ? error.message : String(error)}`, 10000); return; }
+    if (!strokes.length) { new Notice('This sketch has no pen strokes to recognise.'); return; }
+    this.recognising = true;
+    const progress = { notice: null as Notice | null, show(text: string | null) { this.notice?.hide(); this.notice = text ? new Notice(text, 0) : null; } };
+    try {
+      const language = this.settings.recognitionLanguage;
+      if (!await this.prepareRecognizer(language, text => progress.show(text))) return;
+      progress.show('Recognising handwriting…');
+      const reading = await this.recognition.read(strokes, { language, outputType: this.settings.recognitionOutput, markOrder: this.settings.recognitionMarkOrder });
+      progress.show(null);
+      if (!reading.text) { new Notice('No text was recognised in this sketch. The clipboard was not changed.', 10000); return; }
+      await navigator.clipboard.writeText(reading.text);
+      const notes = [
+        reading.uncertain.length ? `Low confidence on ${describeLines(reading.uncertain)}: check the text before using it.` : '',
+        reading.unread.length ? `Nothing was recognised on ${describeLines(reading.unread)}, which ${reading.unread.length > 1 ? 'were' : 'was'} left out.` : '',
+      ].filter(Boolean);
+      new Notice([`Copied recognised text: “${truncate(reading.text)}”`, ...notes].join('\n'), notes.length ? 15000 : 6000);
+    } catch (error) {
+      new Notice(`InkCommons: recognition failed. The clipboard was not changed. ${error instanceof Error ? error.message : String(error)}`, 12000);
+    } finally { progress.show(null); this.recognising = false; }
+  }
+  /** Loads the recogniser for a language, asking before any download. Returns false when the user declines. */
+  private async prepareRecognizer(language: RecognitionLanguage, status: (text: string) => void): Promise<boolean> {
+    const key = `${MODEL_REVISION}/${language}`;
+    if (this.recognition.model === key) return true;
+    const io = this.modelIo(), folder = modelFolder(this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`);
+    const missing = await missingModelFiles(io, folder, language);
+    if (missing.length) {
+      if (!await new Promise<boolean>(resolve => new ModelDownloadModal(this.app, missing, language, resolve).open())) return false;
+      status('Downloading handwriting recognition files…');
+    } else status('Loading handwriting recognition…');
+    await this.recognition.load(key, await loadModelFiles(io, folder, language, missing.length > 0));
+    return true;
+  }
+  private modelIo(): ModelIo {
+    const adapter = this.app.vault.adapter;
+    return {
+      exists: path => adapter.exists(path),
+      read: path => adapter.readBinary(path),
+      write: (path, data) => adapter.writeBinary(path, data),
+      remove: path => adapter.remove(path),
+      mkdir: async path => {
+        let current = '';
+        for (const part of path.split('/')) {
+          current = current ? `${current}/${part}` : part;
+          if (!await adapter.exists(current)) await adapter.mkdir(current);
+        }
+      },
+      download: async url => {
+        const response = await requestUrl({ url, throw: false });
+        if (response.status !== 200) throw new Error(`Download failed (HTTP ${response.status}).`);
+        return response.arrayBuffer;
+      },
+    };
   }
   private resolveSketchLink(target: string, notePath: string): TFile | null {
     const first = this.app.metadataCache.getFirstLinkpathDest(target, notePath);

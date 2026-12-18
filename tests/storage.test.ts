@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveSketchFolder } from '../src/storage';
+import { DEFAULT_SETTINGS, recognitionSettings, resolveSketchFolder } from '../src/storage';
 
 describe('sketch storage folders', () => {
   it('resolves fixed folders from the vault root', () => {
@@ -15,5 +15,20 @@ describe('sketch storage folders', () => {
     for (const path of ['/absolute', '../elsewhere', 'Ink/../elsewhere', 'Ink\\child', 'Ink//child', './Ink']) {
       expect(() => resolveSketchFolder('relative', path, 'Notes/Topic.md')).toThrow();
     }
+  });
+});
+
+describe('recognition settings', () => {
+  it('defaults to automatic output, delayed marks moved after their letter, and the app language', () => {
+    expect(DEFAULT_SETTINGS).toMatchObject({ recognitionOutput: 'auto', recognitionMarkOrder: 'strokes' });
+    expect(recognitionSettings({}, 'fr')).toEqual({ recognitionLanguage: 'fr', recognitionOutput: 'auto', recognitionMarkOrder: 'strokes' });
+    expect(recognitionSettings({}, 'fr-CA').recognitionLanguage).toBe('fr');
+    expect(recognitionSettings({}, 'de').recognitionLanguage).toBe('en');
+  });
+  it('keeps valid saved choices and replaces invalid ones', () => {
+    expect(recognitionSettings({ recognitionLanguage: 'en', recognitionOutput: 'inline-math', recognitionMarkOrder: 'split' }, 'fr'))
+      .toEqual({ recognitionLanguage: 'en', recognitionOutput: 'inline-math', recognitionMarkOrder: 'split' });
+    expect(recognitionSettings({ recognitionLanguage: 'es', recognitionOutput: 'math', recognitionMarkOrder: 1 }, 'en'))
+      .toEqual({ recognitionLanguage: 'en', recognitionOutput: 'auto', recognitionMarkOrder: 'strokes' });
   });
 });

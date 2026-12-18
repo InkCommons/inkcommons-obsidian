@@ -17,4 +17,12 @@ describe('sketch actions', () => {
     buttons[1]!.click(); expect(menu).toHaveBeenCalledWith(buttons[1]);
     expect(icon).toHaveBeenCalledTimes(2);
   });
+  it('adds a copy button for recognised text between edit and the menu when asked', () => {
+    const copy = vi.fn(), icon = vi.fn();
+    const actions = createSketchActions(vi.fn(), vi.fn(), icon, copy);
+    const buttons = actions.querySelectorAll('button');
+    expect([...buttons].map(button => button.getAttribute('aria-label'))).toEqual(['Edit drawing', 'Copy recognised text', 'More drawing actions']);
+    buttons[1]!.click(); expect(copy).toHaveBeenCalledOnce();
+    expect(icon).toHaveBeenCalledWith(buttons[1], 'clipboard-copy');
+  });
 });
