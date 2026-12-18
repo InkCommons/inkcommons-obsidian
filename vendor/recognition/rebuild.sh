@@ -7,10 +7,11 @@
 set -eu
 cd "$(dirname "$0")"
 engine=${ENGINE_DIR:-../../../inkcommons-recognition}
-# M2.7b: outputType (ADR 0026) and the 133-class alphabet, plus the opt-in debug
+# M2.7g: the optional maths LM (mathLm) for inline-math and alphanumeric (ADR 0032),
+# on top of M2.7b outputType (ADR 0026), the 133-class alphabet and the opt-in debug
 # output of ADR 0029 (M4.5). The model pinned in src/recognition/model.ts must use
 # the same alphabet.
-revision=d6c7f0dc6db813217796a7ddb1971875d5cd9dff
+revision=a5406ee693672a4168d35a3b7006bda85bf76cbc
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 git -C "$engine" archive "$revision" crates Cargo.toml Cargo.lock LICENSE > "$tmp/engine.tar"

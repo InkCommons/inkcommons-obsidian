@@ -5,7 +5,7 @@ import { emptyDrawing, newId, type Drawing, type FreeShape } from '@inkcommons/c
 import { parseOwned, serialize } from './sketch';
 import { ReplayControls } from './replay-controls';
 import { removeSketchBlock } from './empty-sketch';
-import { DEFAULT_SETTINGS, choosePaper, deletePaperPaths, filePaperKind, migratePaperSettings, recognitionSettings, renamePaperPaths, resolveSketchFolder, settingsPaper, settingsPapers, type InkSettings, type RecognitionLanguage } from './storage';
+import { DEFAULT_SETTINGS, choosePaper, deletePaperPaths, filePaperKind, migratePaperSettings, recognitionSettings, renamePaperPaths, resolveSketchFolder, settingsPaper, settingsPapers, type InkSettings, type RecognitionLanguage, type RecognitionOutput } from './storage';
 import { addPaperLayer } from './paper-layer';
 import type { Paper, PaperBox, PaperKind } from './paper';
 import { createSketchActions } from './sketch-actions';
@@ -23,7 +23,7 @@ import { removeLinkAt } from './link-removal';
 import { InkSettingsTab } from './settings-tab';
 import { RecognitionDebugModal } from './recognition/debug-modal';
 import { inkmlStrokes, type InkStroke } from './recognition/lines';
-import { formatBytes, loadModelFiles, missingModelFiles, MODEL_REPOSITORY, MODEL_REVISION, modelFolder, type ModelFile, type ModelIo } from './recognition/model';
+import { formatBytes, loadModelFiles, missingModelFiles, MODEL_FILES, MODEL_REPOSITORY, MODEL_REVISION, modelFolder, usesMathLm, type ModelFile, type ModelIo } from './recognition/model';
 import { describeLines, truncate, type RecognitionSettings } from './recognition/recognise';
 import { RecognitionWorker } from './recognition/runtime';
 import { sketchAtCursor } from './recognition/cursor';
@@ -155,7 +155,11 @@ class ModelDownloadModal extends Modal {
     this.titleEl.setText('Download handwriting recognition files?');
     const total = this.files.reduce((sum, file) => sum + file.bytes, 0);
     const name = this.language === 'fr' ? 'French' : 'English';
-    this.contentEl.createEl('p', { text: `To recognise handwriting, InkCommons needs the research preview model and the ${name} 4-gram language model. It will download ${formatBytes(total)} once from Hugging Face (${MODEL_REPOSITORY}, revision ${MODEL_REVISION.slice(0, 7)}):` });
+    const maths = this.files.includes(MODEL_FILES.math);
+    const needs = this.files.every(file => file === MODEL_FILES.math)
+      ? 'the maths language model for inline maths and alphanumeric'
+      : `the research preview model and the ${name} 4-gram language model${maths ? ', and the maths language model for inline maths and alphanumeric' : ''}`;
+    this.contentEl.createEl('p', { text: `To recognise handwriting, InkCommons needs ${needs}. It will download ${formatBytes(total)} once from Hugging Face (${MODEL_REPOSITORY}, revision ${MODEL_REVISION.slice(0, 7)}):` });
     const list = this.contentEl.createEl('ul');
     for (const file of this.files) list.createEl('li', { text: `${file.path} (${formatBytes(file.bytes)})` });
     this.contentEl.createEl('p', { text: 'Each file is checked against a pinned SHA-256 digest and stored in the plugin folder. Recognition then runs locally on this device: no ink leaves the device.' });
@@ -716,24 +720,28 @@ export default class InkCommonsPlugin extends Plugin {
     const progress = { notice: null as Notice | null, show(text: string | null) { this.notice?.hide(); this.notice = text ? new Notice(text, 0) : null; } };
     try {
       const language = this.settings.recognitionLanguage;
-      if (!await this.prepareRecognizer(language, text => progress.show(text))) return;
+      if (!await this.prepareRecognizer(language, this.settings.recognitionOutput, text => progress.show(text))) return;
       progress.show('Recognising handwriting…');
       await use(strokes, { language, outputType: this.settings.recognitionOutput, markOrder: this.settings.recognitionMarkOrder }, text => progress.show(text));
     } catch (error) {
       new Notice(`InkCommons: ${failure} ${error instanceof Error ? error.message : String(error)}`, 12000);
     } finally { progress.show(null); this.recognising = false; }
   }
-  /** Loads the recogniser for a language, asking before any download. Returns false when the user declines. */
-  private async prepareRecognizer(language: RecognitionLanguage, status: (text: string) => void): Promise<boolean> {
-    const key = `${MODEL_REVISION}/${language}`;
-    if (this.recognition.model === key) return true;
+  /**
+   * Loads the recogniser for a language, asking before any download. Inline maths and alphanumeric
+   * also need the maths LM, downloaded the first time one of them is used. A recogniser with the
+   * maths LM serves every output type. Returns false when the user declines.
+   */
+  private async prepareRecognizer(language: RecognitionLanguage, outputType: RecognitionOutput, status: (text: string) => void): Promise<boolean> {
+    const maths = usesMathLm(outputType), key = `${MODEL_REVISION}/${language}`;
+    if (this.recognition.model === `${key}+math` || (!maths && this.recognition.model === key)) return true;
     const io = this.modelIo(), folder = modelFolder(this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`);
-    const missing = await missingModelFiles(io, folder, language);
+    const missing = await missingModelFiles(io, folder, language, maths);
     if (missing.length) {
       if (!await new Promise<boolean>(resolve => new ModelDownloadModal(this.app, missing, language, resolve).open())) return false;
       status('Downloading handwriting recognition files…');
     } else status('Loading handwriting recognition…');
-    await this.recognition.load(key, await loadModelFiles(io, folder, language, missing.length > 0));
+    await this.recognition.load(maths ? `${key}+math` : key, await loadModelFiles(io, folder, language, missing.length > 0, maths));
     return true;
   }
   private modelIo(): ModelIo {

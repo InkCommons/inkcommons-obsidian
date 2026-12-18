@@ -1,11 +1,17 @@
-import type { RecognitionLanguage } from '../storage';
+import type { RecognitionLanguage, RecognitionOutput } from '../storage';
 /** Hugging Face repository with the research preview weights and language models. */
 export const MODEL_REPOSITORY = 'InkCommons/inkcommons-recognition-preview';
 /**
- * Pinned revision of MODEL_REPOSITORY: the `m2.7b-preview` tag (M2.7b, 133 classes). Its alphabet
- * must match the vendored recogniser (vendor/recognition/build.txt); change both together.
+ * Pinned revision of MODEL_REPOSITORY: the commit of the `m2.7g-preview` tag (M2.7b weights, 133
+ * classes, plus the M2.7g maths LM). Its alphabet must match the vendored recogniser
+ * (vendor/recognition/build.txt); change both together.
  */
-export const MODEL_REVISION = '4f2c3a96299593b7c4886e4192b5cd2cff9a6fd4';
+export const MODEL_REVISION = 'd90ba5783c8ea6bd8232974689f696e2690cc91e';
+/**
+ * Earlier pins whose folders may hold files identical to the current ones (`m2.7b-preview`). A file
+ * found there with its pinned digest moves to the current folder instead of being downloaded again.
+ */
+export const PREVIOUS_REVISIONS: readonly string[] = ['4f2c3a96299593b7c4886e4192b5cd2cff9a6fd4'];
 
 
 export interface ModelFile { path: string; sha256: string; bytes: number }
@@ -16,11 +22,22 @@ export const MODEL_FILES = {
   alphabet: { path: 'model.alphabet.txt', sha256: 'ed1260366d9dd503af7c00ec5aea8cbc778be2aff827bd29d033bdeefc9ccc76', bytes: 329 },
   fr: { path: 'lm/fr-4.lm', sha256: '34f6780021750194f4d3807ec12df0dd698030660124cb261b4f5cd8b59b6474', bytes: 3_882_325 },
   en: { path: 'lm/en-4.lm', sha256: '2d53e7af2e08c7309b2a335cd645fda1766395a162db6f207e69aa1bbe3539d3', bytes: 2_576_490 },
+  /** Maths LM (ADR 0032 of InkCommons Recognition): read only by `inline-math` and `alphanumeric`. */
+  math: { path: 'lm/math-5.lm', sha256: '4d4607c26bf40c029b440164eb86262c3db4a579b1a44d5a71d0f914df3fa25d', bytes: 2_810_225 },
 } as const satisfies Record<string, ModelFile>;
 
-/** The files one language needs: the shared weights and alphabet, and its 4-gram language model. */
-export function modelFiles(language: RecognitionLanguage): ModelFile[] {
-  return [MODEL_FILES.weights, MODEL_FILES.alphabet, MODEL_FILES[language]];
+/** Whether an output type reads with the maths LM. `number`, `auto` and `text` never do. */
+export function usesMathLm(outputType: RecognitionOutput): boolean {
+  return outputType === 'inline-math' || outputType === 'alphanumeric';
+}
+
+/**
+ * The files one language needs: the shared weights and alphabet and its 4-gram language model, plus
+ * the maths LM when `maths` is true.
+ */
+export function modelFiles(language: RecognitionLanguage, maths = false): ModelFile[] {
+  const files: ModelFile[] = [MODEL_FILES.weights, MODEL_FILES.alphabet, MODEL_FILES[language]];
+  return maths ? [...files, MODEL_FILES.math] : files;
 }
 
 export function modelUrl(file: ModelFile, revision = MODEL_REVISION): string {
@@ -58,33 +75,63 @@ async function stored(io: ModelIo, path: string, file: ModelFile): Promise<Uint8
   return null;
 }
 
-/** Lists the files of a language that are missing or no longer match their digest. */
-export async function missingModelFiles(io: ModelIo, folder: string, language: RecognitionLanguage): Promise<ModelFile[]> {
-  const missing: ModelFile[] = [];
-  for (const file of modelFiles(language)) if (!await stored(io, `${folder}/${file.path}`, file)) missing.push(file);
-  return missing;
+/**
+ * Returns the file from the current folder, or moves an identical copy from the folder of a previous
+ * revision. Either copy must match the pinned digest. Returns null when neither exists.
+ */
+async function local(io: ModelIo, folder: string, file: ModelFile): Promise<Uint8Array | null> {
+  const path = `${folder}/${file.path}`;
+  const current = await stored(io, path, file);
+  if (current) return current;
+  const root = folder.slice(0, folder.lastIndexOf('/'));
+  for (const revision of PREVIOUS_REVISIONS) {
+    const old = `${root}/${revision}/${file.path}`;
+    const bytes = await stored(io, old, file);
+    if (!bytes) continue;
+    await save(io, path, bytes);
+    await io.remove(old);
+    return bytes;
+  }
+  return null;
+}
+
+async function save(io: ModelIo, path: string, bytes: Uint8Array): Promise<void> {
+  const parent = path.slice(0, path.lastIndexOf('/'));
+  if (!await io.exists(parent)) await io.mkdir(parent);
+  await io.write(path, bytes.slice().buffer);
 }
 
 /**
- * Loads the files of a language from the plugin folder, downloading missing ones when `allowDownload`
- * is true. Every file, stored or downloaded, must match its pinned SHA-256 digest. A downloaded file
- * that does not match is never written.
+ * Lists the files of a language, and of the maths LM when `maths` is true, that are missing or no
+ * longer match their digest. Identical files of a previous revision move to the current folder.
  */
-export async function loadModelFiles(io: ModelIo, folder: string, language: RecognitionLanguage, allowDownload: boolean): Promise<{ weights: Uint8Array; alphabet: Uint8Array; lm: Uint8Array }> {
+export async function missingModelFiles(io: ModelIo, folder: string, language: RecognitionLanguage, maths = false): Promise<ModelFile[]> {
+  const missing: ModelFile[] = [];
+  for (const file of modelFiles(language, maths)) if (!await local(io, folder, file)) missing.push(file);
+  return missing;
+}
+
+export type LoadedModel = { weights: Uint8Array; alphabet: Uint8Array; lm: Uint8Array; mathLm?: Uint8Array };
+
+/**
+ * Loads the files of a language from the plugin folder, with the maths LM when `maths` is true,
+ * downloading missing ones when `allowDownload` is true. Every file, stored or downloaded, must
+ * match its pinned SHA-256 digest. A downloaded file that does not match is never written.
+ */
+export async function loadModelFiles(io: ModelIo, folder: string, language: RecognitionLanguage, allowDownload: boolean, maths = false): Promise<LoadedModel> {
   const load = async (file: ModelFile): Promise<Uint8Array> => {
-    const path = `${folder}/${file.path}`;
-    const local = await stored(io, path, file);
-    if (local) return local;
+    const found = await local(io, folder, file);
+    if (found) return found;
     if (!allowDownload) throw new Error(`Missing recognition file: ${file.path}.`);
     const data = await io.download(modelUrl(file));
     if (await sha256Hex(data) !== file.sha256) throw new ModelIntegrityError(`The downloaded ${file.path} does not match its pinned SHA-256 digest. Nothing was saved.`);
-    const parent = path.slice(0, path.lastIndexOf('/'));
-    if (!await io.exists(parent)) await io.mkdir(parent);
-    await io.write(path, data);
+    await save(io, `${folder}/${file.path}`, new Uint8Array(data));
     return new Uint8Array(data);
   };
   const [weights, alphabet, lm] = modelFiles(language);
-  return { weights: await load(weights), alphabet: await load(alphabet), lm: await load(lm) };
+  const files: LoadedModel = { weights: await load(weights), alphabet: await load(alphabet), lm: await load(lm) };
+  if (maths) files.mathLm = await load(MODEL_FILES.math);
+  return files;
 }
 
 /** Human-readable size, such as "3.9 MB". */
