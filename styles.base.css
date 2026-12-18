@@ -78,3 +78,10 @@
 .inkcommons-editor-host.inkcommons-theme-dark .draw-sheet image { filter: invert(1) hue-rotate(180deg); }
 .inkcommons-editor-host.inkcommons-theme-dark .draw-text-editor { filter: invert(1) hue-rotate(180deg); }
 .inkcommons-editor-host.inkcommons-theme-dark .draw-sketch .draw-swatch::before { filter: invert(1) hue-rotate(180deg); }
+
+/* Link labels in cursive (Settings → Cursive typing → Links). The transparent highlight that hides
+   the typed text also hides a link's native underline, and ::highlight() takes neither a border nor
+   a shadow. Draw the underline under the link itself, in the link colour, wherever the label is
+   painted or not. src/cursive-extension.ts sets the class while links are painted. The selector
+   outranks Obsidian's `.markdown-source-view.mod-cm6 .cm-link .cm-underline`. */
+.inkcommons-typing-host > .cm-content.inkcommons-link-ink :is(.cm-underline, a[href]) { text-decoration: none; box-shadow: inset 0 -0.08em var(--link-color, LinkText); }

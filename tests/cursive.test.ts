@@ -92,3 +92,67 @@ it('leaves nested table cell editors native', () => {
     parent.remove();
   }
 });
+
+it('marks the lines that hold an embedded widget instead of using :has(.cm-embed-block)', async () => {
+  const { Decoration, WidgetType } = await import('@codemirror/view');
+  const { EMBED_LINE } = await import('../src/cursive-extension');
+  class Embed extends WidgetType {
+    toDOM() { const el = document.createElement('span'); el.className = 'math math-block cm-embed-block'; return el; }
+  }
+  // Obsidian renders inline `$$…$$` as a widget inside the line.
+  const widget = new Compartment();
+  const { StateField } = await import('@codemirror/state');
+  const embedAt = (pos: number) => StateField.define({
+    create: () => Decoration.set([Decoration.replace({ widget: new Embed() }).range(pos, pos + 5)]),
+    update: (set, tr) => set.map(tr.changes),
+    provide: field => EditorView.decorations.from(field),
+  });
+  let options = typingOptions({ enabled: true });
+  const adapter = cursiveExtension(() => options, vi.fn());
+  const view = new EditorView({
+    parent: document.body, doc: 'one\ntwo $$x$$ two\nthree',
+    extensions: [editorInfoField, editorLivePreviewField, widget.of(embedAt(8)), adapter.extension],
+  });
+  const settle = () => new Promise(resolve => setTimeout(resolve));
+  const marked = () => Array.from(view.contentDOM.querySelectorAll('.cm-line')).map(line => line.classList.contains(EMBED_LINE));
+  try {
+    await settle();
+    expect(marked()).toEqual([false, true, false]);
+    // The mark follows the line through edits.
+    view.dispatch({ changes: { from: 0, insert: 'zero\n' } });
+    await settle();
+    expect(marked()).toEqual([false, false, true, false]);
+    // A line loses the mark when its widget goes, as when the cursor reveals the source.
+    view.dispatch({ effects: widget.reconfigure([]) });
+    await settle();
+    expect(marked()).toEqual([false, false, false, false]);
+    view.dispatch({ effects: widget.reconfigure(embedAt(23)) });
+    await settle();
+    expect(marked()).toEqual([false, false, false, true]);
+    // Without the typing layer nothing is marked.
+    options = typingOptions({ enabled: false });
+    adapter.configure();
+    view.dispatch({});
+    await settle();
+    expect(marked()).toEqual([false, false, false, false]);
+  } finally { adapter.dispose(); view.destroy(); }
+});
+
+it('marks the content while link labels are painted, for their underline', async () => {
+  const { LINK_INK } = await import('../src/cursive-extension');
+  let options = typingOptions({ enabled: true });
+  const adapter = cursiveExtension(() => options, vi.fn());
+  const view = new EditorView({ parent: document.body, doc: '[a](b)', extensions: [editorInfoField, editorLivePreviewField, adapter.extension] });
+  const marked = () => view.contentDOM.classList.contains(LINK_INK);
+  try {
+    expect(marked()).toBe(false);
+    options = typingOptions({ enabled: true, links: true });
+    adapter.configure();
+    expect(marked()).toBe(true);
+    view.dispatch({ changes: { from: 0, insert: 'x' } });
+    expect(marked()).toBe(true);
+    options = typingOptions({ enabled: false, links: true });
+    adapter.configure();
+    expect(marked()).toBe(false);
+  } finally { adapter.dispose(); view.destroy(); }
+});

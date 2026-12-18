@@ -55,3 +55,17 @@ it('themes the editor while it is open and re-themes it live', async () => {
   expect(dark).toBe(true);
   expect(themes.size).toBe(0);
 });
+
+it('keeps the editor state classes in step while the editor is open', async () => {
+  const { openExtendedEditor } = await import('../src/extended-editor');
+  const { editDrawing } = await import('@inkcommons/core/editor/host');
+  let shown: boolean | undefined;
+  vi.mocked(editDrawing).mockImplementationOnce(async (host: HTMLElement) => {
+    host.innerHTML = '<div class="draw-body"><aside class="draw-library"></aside></div>';
+    await new Promise(resolve => setTimeout(resolve));
+    shown = host.querySelector('.draw-body')!.classList.contains('inkcommons-library-shown');
+    return null;
+  });
+  await openExtendedEditor(toInkml(emptyDrawing(1200, 800)));
+  expect(shown).toBe(true);
+});

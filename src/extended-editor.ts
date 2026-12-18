@@ -7,6 +7,7 @@ import { requireSafeSvg } from './safe-svg';
 import type { Paper, PaperBox } from './paper';
 import { storedPaper } from './paper-layer';
 import type { DrawingThemeTarget } from './drawing-theme';
+import { trackEditorState } from './editor-state';
 
 /** The paper of the editor: the snap step, the paper shown, the menu choices and the host callback. */
 export interface EditorPaper { gridSpacing: number; paper: Paper; papers: Paper[]; onPaperChange?: (paper: Paper) => void }
@@ -34,6 +35,7 @@ export async function openExtendedEditor(source: string, signal?: AbortSignal, p
   const mount = activeDocument.body.createDiv('inkcommons-editor-host');
   const untrack = themes?.track(mount);
   const host = mount.createDiv();
+  const untrackState = trackEditorState(mount);
   try {
     const text: unknown = await editDrawing(host, source, { tool: 'free', sketch: true, full: true, ink: 'full', signal, expandable: true, minWidth: 1200, minHeight: 800, gridSpacing: paper?.gridSpacing, paper: paper?.paper, papers: paper?.papers, onPaperChange: paper?.onPaperChange, storage, renderMermaid: capabilities?.renderMermaid });
     if (typeof text !== 'string') return { status: 'cancelled' };
@@ -41,5 +43,5 @@ export async function openExtendedEditor(source: string, signal?: AbortSignal, p
     if (drawingContent(text) === 'empty') return { status: drawingContent(source) === 'empty' ? 'unchanged' : 'emptied' };
     return { status: 'saved', text };
   }
-  finally { untrack?.(); mount.remove(); }
+  finally { untrackState(); untrack?.(); mount.remove(); }
 }
