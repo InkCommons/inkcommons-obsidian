@@ -37,3 +37,16 @@ writeFileSync('vendor/mermaid/renderer.html', page);
 
 // Ship the page compressed: the plugin inflates it on first use and still checks the digest above.
 writeFileSync('vendor/mermaid/renderer.html.gz.b64', gzipSync(page, { level: 9 }).toString('base64'));
+
+// Ship the vendored recogniser compressed as well. vendor/recognition/rebuild.sh records the
+// revision and digests in build.txt; the plugin inflates and compiles the module on first use.
+const recognizer = readFileSync('vendor/recognition/recognizer.wasm');
+if (createHash('sha256').update(recognizer).digest('hex') !== '5f4827df38c991d2468591a96969f3efbd6ffec99a2b3f84a2395a556c53057c')
+  throw new Error('Unexpected recogniser bytes. Rebuild them with vendor/recognition/rebuild.sh and update the digest.');
+writeFileSync('vendor/recognition/recognizer.wasm.gz.b64', gzipSync(recognizer, { level: 9 }).toString('base64'));
+
+// The recogniser runs in a worker started from a blob URL, so bundle the worker as text.
+await build({
+  entryPoints: ['src/recognition/worker.ts'], outfile: 'vendor/recognition/worker.js.txt',
+  bundle: true, minify: true, format: 'iife', platform: 'browser', target: 'es2022', loader: { '.ts': 'ts' },
+});

@@ -67,9 +67,32 @@ An ordinary Markdown link such as `[Sketch](pressure-demo.inkml)` or an Obsidian
 
 InkCommons can edit drawings in these forms when their contents can be rewritten safely. Other valid InkML is shown as a read-only preview because editing could discard unsupported data. When shapes or text are added while editing an InkML link or inline block, the composite drawing is saved as a separate SVG attachment; add its link to the note. The original ink is kept. For linked sketches, use the actions menu or context menu to remove the link, optionally moving the attachment to the trash after confirmation. Other notes may still refer to that file. Timing flattening and automatic SVG conversion remain available for `inkcommons` attachment blocks.
 
+## Copy recognised text
+
+Use **Copy recognised text** to copy what the InkCommons recogniser reads in an InkML sketch. It is in the sketch menu and the context menu, and the clipboard button next to the pencil does the same. The **Copy recognised text of the sketch at the cursor** command works with the cursor in an `inkcommons` block, in an `inkml` block or on a link to a sketch.
+
+The plugin splits the strokes into lines, recognises each line and copies the lines top to bottom, one per line. Strokes are on the same line when their heights overlap by at least half of the shorter stroke, directly or through other strokes. Dots, accents and short bars join the line of the nearest stroke. A notice shows the start of the copied text. It also names any line read with low confidence: below 50% of the probability shared by the best four readings. Lines where nothing was recognised are left out and named. When nothing is recognised, or recognition fails, the clipboard is not changed. SVG drawings contain no pen strokes and cannot be recognised.
+
+In **Settings → InkCommons → Handwriting recognition**, choose:
+
+- the **Recognition language**, French or English. It follows Obsidian's language until you choose one;
+- the **Recognised output**: Automatic (the default), Text, Number, Alphanumeric or Inline maths. Number, Alphanumeric and Inline maths read characters without the dictionary or language model;
+- how to read **Delayed marks**, the dots, accents and bars written after a word. By default they are moved after their letter, as on the InkCommons website.
+
+The recogniser is a research preview: check the text before using it.
+
+### Network use
+
+Recognition needs model files that the plugin does not bundle. The first time you copy recognised text in a language, InkCommons asks before downloading them from the [InkCommons/inkcommons-recognition-preview](https://huggingface.co/InkCommons/inkcommons-recognition-preview) repository on Hugging Face, at revision `m2.7b-preview` (`4f2c3a9`):
+
+- the model and its alphabet, 1.0 MB;
+- the 4-gram language model of the chosen language: 3.9 MB for French, 2.6 MB for English.
+
+This is the only network access of the plugin. Nothing is downloaded if you cancel. Each file is checked against a SHA-256 digest pinned in the plugin, and a file that does not match is not saved. The files are stored in `.obsidian/plugins/inkcommons/recognition/` in your vault and reused afterwards; delete that folder to remove them. Recognition then runs locally in a worker with the bundled WebAssembly recogniser. Your ink and the recognised text never leave the device. The model files are released under the MIT licence and credit the PluColl dataset (L. Schomaker et al., NICI/HP 1994, CC BY 4.0); see the model page for details.
+
 ## Development
 
-Node.js 22 or later is required. Run `npm ci`, `npm test`, and `npm run build`. The build creates `main.js` in the project directory. Install `main.js`, `manifest.json`, and `styles.css` as above. InkCommons code is covered by [LICENSE](LICENSE). The bundled PWO diagram renderer includes AGPL-3.0-or-later components. Mermaid uses the MIT license. See [build notes](docs/mermaid-development.md) for the separate diagram renderer, its license and the source build.
+Node.js 22 or later is required. Run `npm ci`, `npm test`, and `npm run build`. The build creates `main.js` in the project directory. Install `main.js`, `manifest.json`, and `styles.css` as above. InkCommons code is covered by [LICENSE](LICENSE). The bundled PWO diagram renderer includes AGPL-3.0-or-later components. Mermaid uses the MIT license. See [build notes](docs/mermaid-development.md) for the separate diagram renderer, its license and the source build. The handwriting recogniser in `vendor/recognition/` is built from a pinned InkCommons Recognition revision with `vendor/recognition/rebuild.sh` (MIT, Rust dependency notices in `THIRD-PARTY-LICENSES/`). The build checks its SHA-256 digest and ships it compressed in `main.js`; it is unpacked on first use.
 
 ## Flatten timing
 

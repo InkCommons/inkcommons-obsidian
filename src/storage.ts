@@ -2,6 +2,13 @@ import { defaults, type TypingOptions } from './cursive/typing.js';
 import { PAPER_KINDS, standardPaper, type Paper, type PaperKind } from './paper';
 export type FolderMode = 'obsidian' | 'fixed' | 'relative';
 export type FlattenMode = 'ask' | 'copy' | 'overwrite';
+export type RecognitionLanguage = 'fr' | 'en';
+/** Output types of ADR 0026 in InkCommons Recognition. */
+export type RecognitionOutput = 'auto' | 'text' | 'number' | 'alphanumeric' | 'inline-math';
+export type RecognitionMarkOrder = 'strokes' | 'off' | 'split';
+export const RECOGNITION_LANGUAGES: readonly RecognitionLanguage[] = ['fr', 'en'];
+export const RECOGNITION_OUTPUTS: readonly RecognitionOutput[] = ['auto', 'text', 'number', 'alphanumeric', 'inline-math'];
+export const RECOGNITION_MARK_ORDERS: readonly RecognitionMarkOrder[] = ['strokes', 'off', 'split'];
 export interface InkSettings {
   typing: TypingOptions; folderMode: FolderMode; fixedFolder: string; relativeFolder: string; flattenMode: FlattenMode;
   /** Default paper behind drawings. */
@@ -16,9 +23,11 @@ export interface InkSettings {
   paperInPreview: boolean;
   /** Paper chosen in the editor for an InkML file, by vault path; InkML cannot hold it. */
   paperByFile: Record<string, PaperKind>;
-  cropPreview: boolean; cropPadding: number; showFilename: boolean; editorData: Record<string, string>;
+  cropPreview: boolean; cropPadding: number; showFilename: boolean;
+  recognitionLanguage: RecognitionLanguage; recognitionOutput: RecognitionOutput; recognitionMarkOrder: RecognitionMarkOrder;
+  editorData: Record<string, string>;
 }
-export const DEFAULT_SETTINGS: InkSettings = { typing: { ...defaults }, folderMode: 'obsidian', fixedFolder: 'InkCommons', relativeFolder: 'InkCommons', flattenMode: 'ask', paper: 'squares', gridStepMm: 5, ruledStepMm: 8, seyesStepMm: 8, paperMargin: true, paperInPreview: true, paperByFile: {}, cropPreview: true, cropPadding: 20, showFilename: false, editorData: {} };
+export const DEFAULT_SETTINGS: InkSettings = { typing: { ...defaults }, folderMode: 'obsidian', fixedFolder: 'InkCommons', relativeFolder: 'InkCommons', flattenMode: 'ask', paper: 'squares', gridStepMm: 5, ruledStepMm: 8, seyesStepMm: 8, paperMargin: true, paperInPreview: true, paperByFile: {}, cropPreview: true, cropPadding: 20, showFilename: false, recognitionLanguage: 'en', recognitionOutput: 'auto', recognitionMarkOrder: 'strokes', editorData: {} };
 export const PAPER_SPACING_RANGE = { gridStepMm: [1, 100], ruledStepMm: [2, 50], seyesStepMm: [2, 50] } as const;
 
 export const isPaperKind = (value: unknown): value is PaperKind => typeof value === 'string' && (PAPER_KINDS as readonly string[]).includes(value);
@@ -82,6 +91,17 @@ export function renamePaperPaths(byFile: Record<string, PaperKind>, oldPath: str
 export function deletePaperPaths(byFile: Record<string, PaperKind>, deleted: string): Record<string, PaperKind> | null {
   const next = Object.fromEntries(Object.entries(byFile).filter(([path]) => path !== deleted && !path.startsWith(`${deleted}/`)));
   return Object.keys(next).length === Object.keys(byFile).length ? null : next;
+}
+
+const oneOf = <T extends string>(values: readonly T[], value: unknown, fallback: T): T => (values as readonly unknown[]).includes(value) ? value as T : fallback;
+
+/** Valid recognition settings from saved data. The language follows the app language until one is chosen. */
+export function recognitionSettings(saved: Partial<Record<'recognitionLanguage' | 'recognitionOutput' | 'recognitionMarkOrder', unknown>>, appLanguage: string): Pick<InkSettings, 'recognitionLanguage' | 'recognitionOutput' | 'recognitionMarkOrder'> {
+  return {
+    recognitionLanguage: oneOf(RECOGNITION_LANGUAGES, saved.recognitionLanguage, appLanguage.toLowerCase().startsWith('fr') ? 'fr' : 'en'),
+    recognitionOutput: oneOf(RECOGNITION_OUTPUTS, saved.recognitionOutput, DEFAULT_SETTINGS.recognitionOutput),
+    recognitionMarkOrder: oneOf(RECOGNITION_MARK_ORDERS, saved.recognitionMarkOrder, DEFAULT_SETTINGS.recognitionMarkOrder),
+  };
 }
 
 export function resolveSketchFolder(mode: 'fixed' | 'relative', folder: string, notePath: string): string {

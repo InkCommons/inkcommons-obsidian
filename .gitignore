@@ -31,6 +31,10 @@
 !/vendor/mermaid/**
 /vendor/mermaid/renderer.html
 /vendor/mermaid/renderer.html.gz.b64
+!/vendor/recognition/
+!/vendor/recognition/**
+/vendor/recognition/recognizer.wasm.gz.b64
+/vendor/recognition/worker.js.txt
 !/vendor/core.patch
 !/prepare-preview.mjs
 !/.gitattributes

@@ -2,7 +2,7 @@ import { build } from 'esbuild';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import postcss from 'postcss';
 const notices = readdirSync('THIRD-PARTY-LICENSES').sort().map(name => readFileSync(`THIRD-PARTY-LICENSES/${name}`, 'utf8').replaceAll('*/', '* /')).join('\n\n');
-await build({ entryPoints: ['src/main.ts'], bundle: true, external: ['obsidian', 'electron', '@codemirror/state', '@codemirror/view'], format: 'cjs', target: 'es2022', loader: { '.b64': 'text', '.css': 'text', '.html': 'text' }, banner: { js: `/*!\n${notices}\n*/` }, outfile: 'main.js', minify: true, logLevel: 'info' });
+await build({ entryPoints: ['src/main.ts'], bundle: true, external: ['obsidian', 'electron', '@codemirror/state', '@codemirror/view'], format: 'cjs', target: 'es2022', loader: { '.b64': 'text', '.css': 'text', '.html': 'text', '.txt': 'text' }, banner: { js: `/*!\n${notices}\n*/` }, outfile: 'main.js', minify: true, logLevel: 'info' });
 
 const scope = '.inkcommons-editor-host';
 // The core stylesheet covers the whole editor suite; Obsidian only bundles the drawing editor.

@@ -1,6 +1,6 @@
 import { PluginSettingTab, type App, type Plugin, type SettingDefinition, type SettingDefinitionItem } from 'obsidian';
 import { typingOptions, type TypingOptions } from './cursive/typing.js';
-import { isPaperKind, PAPER_SPACING_RANGE, type FlattenMode, type FolderMode, type InkSettings } from './storage';
+import { isPaperKind, PAPER_SPACING_RANGE, RECOGNITION_LANGUAGES, RECOGNITION_MARK_ORDERS, RECOGNITION_OUTPUTS, type FlattenMode, type FolderMode, type InkSettings } from './storage';
 
 /** The part of the plugin the settings tab reads and writes. */
 export interface SettingsOwner {
@@ -64,6 +64,11 @@ export class InkSettingsTab extends PluginSettingTab {
         { name: 'Vault folder', desc: 'Path from the vault root. Leave empty for the vault root.', visible: () => folderMode() === 'fixed', control: { type: 'text', key: 'fixedFolder', placeholder: 'InkCommons' } },
         { name: 'Relative folder', desc: 'Subfolder of the note’s folder. Leave empty to store beside the note.', visible: () => folderMode() === 'relative', control: { type: 'text', key: 'relativeFolder', placeholder: 'InkCommons' } },
       ] },
+      { type: 'group', heading: 'Handwriting recognition', items: [
+        { name: 'Recognition language', desc: 'Language model used to copy recognised text. Each language downloads its own file on first use.', control: { type: 'dropdown', key: 'recognitionLanguage', options: { fr: 'French', en: 'English' } } },
+        { name: 'Recognised output', desc: 'What the recogniser may read. Automatic reads text, numbers and symbols. Number, alphanumeric and inline maths read characters without the language model.', control: { type: 'dropdown', key: 'recognitionOutput', options: { auto: 'Automatic', text: 'Text', number: 'Number', alphanumeric: 'Alphanumeric', 'inline-math': 'Inline maths' } } },
+        { name: 'Delayed marks', desc: 'How to read dots, accents and bars written after the rest of the word. By default they are moved after their letter.', control: { type: 'dropdown', key: 'recognitionMarkOrder', options: { strokes: 'Move after their letter', off: 'Keep the writing order', split: 'Split connected letters (experimental)' } } },
+      ] },
     ];
   }
 
@@ -105,6 +110,9 @@ export class InkSettingsTab extends PluginSettingTab {
     else if (key === 'flattenMode' && isOneOf<FlattenMode>(['ask', 'copy', 'overwrite'], value)) settings.flattenMode = value;
     else if (key === 'folderMode' && isOneOf<FolderMode>(['obsidian', 'fixed', 'relative'], value)) settings.folderMode = value;
     else if ((key === 'fixedFolder' || key === 'relativeFolder') && typeof value === 'string') settings[key] = value;
+    else if (key === 'recognitionLanguage' && isOneOf(RECOGNITION_LANGUAGES, value)) settings.recognitionLanguage = value;
+    else if (key === 'recognitionOutput' && isOneOf(RECOGNITION_OUTPUTS, value)) settings.recognitionOutput = value;
+    else if (key === 'recognitionMarkOrder' && isOneOf(RECOGNITION_MARK_ORDERS, value)) settings.recognitionMarkOrder = value;
     else return;
     await owner.persistSettings();
   }

@@ -61,7 +61,8 @@ vi.mock('obsidian', async () => {
     showAtPosition() { Menu.last = this; } showAtMouseEvent() { Menu.last = this; }
   }
   class Notice { static messages: string[] = []; constructor(message: string) { Notice.messages.push(message); } }
-  return { Plugin, Component, editorInfoField, editorLivePreviewField, TFile, TFolder: class {}, MarkdownRenderChild, MarkdownView: class {}, Modal, Notice, PluginSettingTab, Setting, Menu, setIcon: () => {} };
+  const getLanguage = vi.fn(() => 'en');
+  return { Plugin, Component, editorInfoField, editorLivePreviewField, TFile, TFolder: class {}, MarkdownRenderChild, MarkdownView: class {}, Modal, Notice, PluginSettingTab, Setting, Menu, setIcon: () => {}, getLanguage, requestUrl: vi.fn() };
 });
 vi.mock('../src/extended-editor', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/extended-editor')>(),
@@ -127,6 +128,27 @@ it('exposes every setting to the declarative settings API and validates changes'
   expect(saved.folderMode).toBe('fixed');
   expect(saved.flattenMode).toBe('ask');
   expect(tab.refreshed).toBe(1);
+  plugin.onunload();
+});
+
+it('offers searchable recognition settings and saves only valid choices', async () => {
+  const { default: Plugin } = await import('../src/main');
+  const obsidian = await import('obsidian');
+  vi.mocked(obsidian.getLanguage).mockReturnValueOnce('fr');
+  const plugin = new Plugin({} as any, {} as any) as any;
+  await plugin.onload();
+  const tab = plugin.tab;
+  const group = tab.getSettingDefinitions().find((item: any) => item.heading === 'Handwriting recognition');
+  expect(group.items.map((item: any) => item.name)).toEqual(['Recognition language', 'Recognised output', 'Delayed marks']);
+  expect(Object.values(group.items[1].control.options)).toEqual(['Automatic', 'Text', 'Number', 'Alphanumeric', 'Inline maths']);
+  expect(tab.getControlValue('recognitionLanguage')).toBe('fr');
+  expect(tab.getControlValue('recognitionOutput')).toBe('auto');
+  expect(tab.getControlValue('recognitionMarkOrder')).toBe('strokes');
+  await tab.setControlValue('recognitionLanguage', 'en');
+  await tab.setControlValue('recognitionOutput', 'number');
+  await tab.setControlValue('recognitionMarkOrder', 'sideways');
+  const saved = plugin.saved.at(-1);
+  expect(saved).toMatchObject({ recognitionLanguage: 'en', recognitionOutput: 'number', recognitionMarkOrder: 'strokes' });
   plugin.onunload();
 });
 
