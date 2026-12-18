@@ -6,6 +6,7 @@ type MermaidRenderer = typeof renderMermaid;
 import { requireSafeSvg } from './safe-svg';
 import type { Paper, PaperBox } from './paper';
 import { storedPaper } from './paper-layer';
+import type { DrawingThemeTarget } from './drawing-theme';
 
 /** The paper of the editor: the snap step, the paper shown, the menu choices and the host callback. */
 export interface EditorPaper { gridSpacing: number; paper: Paper; papers: Paper[]; onPaperChange?: (paper: Paper) => void }
@@ -24,13 +25,14 @@ export function compositePaper(source: string): { paper: Paper | undefined; box:
   return { paper: storedPaper(drawing), box: { x: drawing.originX ?? 0, y: drawing.originY ?? 0, width: drawing.width, height: drawing.height } };
 }
 export type DrawingResult = { status: 'cancelled' } | { status: 'unchanged' } | { status: 'emptied' } | { status: 'saved'; text: string };
-export async function openExtendedEditor(source: string, signal?: AbortSignal, paper?: EditorPaper, storage?: EditorStorage, capabilities?: { renderMermaid?: MermaidRenderer }): Promise<DrawingResult> {
+export async function openExtendedEditor(source: string, signal?: AbortSignal, paper?: EditorPaper, storage?: EditorStorage, capabilities?: { renderMermaid?: MermaidRenderer }, themes?: DrawingThemeTarget): Promise<DrawingResult> {
   if (source.length > 4_000_000 || /<!DOCTYPE/i.test(source)) throw new Error('Unsupported or oversized drawing.');
   const format = drawingFormat(source);
   if (format === 'svg') requireSafeSvg(source);
   if ((format === 'inkml' && toInkml(fromInkml(source, { preserveCoordinates: true, minWidth: 1200, minHeight: 800 })) !== source) ||
       (format === 'svg' && toSvg(fromSvg(source)) !== source) || !format) throw new Error('This drawing cannot safely be edited.');
   const mount = activeDocument.body.createDiv('inkcommons-editor-host');
+  const untrack = themes?.track(mount);
   const host = mount.createDiv();
   try {
     const text: unknown = await editDrawing(host, source, { tool: 'free', sketch: true, full: true, ink: 'full', signal, expandable: true, minWidth: 1200, minHeight: 800, gridSpacing: paper?.gridSpacing, paper: paper?.paper, papers: paper?.papers, onPaperChange: paper?.onPaperChange, storage, renderMermaid: capabilities?.renderMermaid });
@@ -39,5 +41,5 @@ export async function openExtendedEditor(source: string, signal?: AbortSignal, p
     if (drawingContent(text) === 'empty') return { status: drawingContent(source) === 'empty' ? 'unchanged' : 'emptied' };
     return { status: 'saved', text };
   }
-  finally { mount.remove(); }
+  finally { untrack?.(); mount.remove(); }
 }

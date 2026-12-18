@@ -34,3 +34,24 @@ it('passes the paper, its choices and the host callback to the shared editor', a
   expect(options).toMatchObject({ gridSpacing: 18.9, paper, papers, onPaperChange });
   expect(options).not.toHaveProperty('gridVisible');
 });
+
+it('themes the editor while it is open and re-themes it live', async () => {
+  const { openExtendedEditor } = await import('../src/extended-editor');
+  const { editDrawing } = await import('@inkcommons/core/editor/host');
+  const { DrawingThemes } = await import('../src/drawing-theme');
+  let setting: 'light' | 'dark' = 'light';
+  const themes = new DrawingThemes(() => setting);
+  let host: HTMLElement | null = null, light = false, dark = false;
+  vi.mocked(editDrawing).mockImplementationOnce(async (el: HTMLElement) => {
+    host = el.parentElement;
+    light = !!host?.classList.contains('inkcommons-theme-light');
+    setting = 'dark'; themes.refresh();
+    dark = !!host?.classList.contains('inkcommons-theme-dark');
+    return null;
+  });
+  await openExtendedEditor(toInkml(emptyDrawing(1200, 800)), undefined, undefined, undefined, undefined, themes);
+  expect(host).not.toBeNull();
+  expect(light).toBe(true);
+  expect(dark).toBe(true);
+  expect(themes.size).toBe(0);
+});

@@ -17,6 +17,7 @@ import { surface, render, previewBounds } from './surface';
 import { prepareNewDrawing } from './new-drawing';
 import { requireSafeSvg } from './safe-svg';
 import type { EditorStorage } from '@inkcommons/core/editor/host';
+import { DrawingThemes, drawingThemeSetting, themedPicture, type DrawingTheme, type DrawingThemeTarget } from './drawing-theme';
 import { replaceInlineInkml } from './inline-ink';
 import { createInkLivePreview, type LiveInkReference } from './live-preview';
 import { removeLinkAt } from './link-removal';
@@ -41,12 +42,14 @@ class SketchModal extends Modal {
   private started = 0;
   private sessionStart = performance.now();
   private session: number;
-  constructor(app: App, drawing: Drawing, private saveDrawing: (drawing: Drawing) => Promise<void>) {
+  private untrackTheme: (() => void) | null = null;
+  constructor(app: App, drawing: Drawing, private saveDrawing: (drawing: Drawing) => Promise<void>, private themes?: DrawingThemeTarget) {
     super(app); this.drawing = drawing;
     this.session = Math.max(0, ...drawing.shapes.map(s => s.timeSession ?? 0)) + 1;
   }
   onOpen(): void {
     this.modalEl.addClass('inkcommons-editor');
+    this.untrackTheme = this.themes?.track(this.modalEl) ?? null;
     this.titleEl.setText('InkCommons sketch');
     const bar = this.contentEl.createDiv('inkcommons-toolbar');
     bar.createSpan({ text: 'Pen color' });
@@ -104,7 +107,7 @@ class SketchModal extends Modal {
       if (confirmed) { this.dirty = false; super.close(); }
     }).open();
   }
-  onClose(): void { this.contentEl.empty(); }
+  onClose(): void { this.untrackTheme?.(); this.untrackTheme = null; this.contentEl.empty(); }
 }
 
 class DiscardSketchModal extends Modal {
@@ -193,6 +196,8 @@ export default class InkCommonsPlugin extends Plugin {
   }
   private filenameParagraphs = new Set<HTMLElement>();
   private refreshLivePreviews: () => void = () => {};
+  /** The theme of open editors and previews. */
+  readonly themes = new DrawingThemes(() => this.settings.drawingTheme);
   private cursive = cursiveExtension(() => this.settings.typing, () => {
     new Notice('InkCommons could not display cursive in this window. Your text remains editable.');
   });
@@ -207,6 +212,12 @@ export default class InkCommonsPlugin extends Plugin {
     this.recognition.dispose();
     for (const paragraph of this.filenameParagraphs) paragraph.classList.remove('inkcommons-hidden-filename');
     this.filenameParagraphs.clear();
+    this.themes.clear();
+  }
+  /** Applies a new drawing theme to open editors and previews, without reloading them. */
+  setDrawingTheme(theme: DrawingTheme): void {
+    this.settings.drawingTheme = theme;
+    this.themes.refresh();
   }
   setShowFilename(show: boolean): void {
     this.settings.showFilename = show;
@@ -229,6 +240,7 @@ export default class InkCommonsPlugin extends Plugin {
     if (typeof this.settings.cropPreview !== 'boolean') this.settings.cropPreview = true;
     if (!Number.isFinite(this.settings.cropPadding) || this.settings.cropPadding < 0 || this.settings.cropPadding > 200) this.settings.cropPadding = 20;
     Object.assign(this.settings, recognitionSettings(saved, getLanguage()));
+    this.settings.drawingTheme = drawingThemeSetting(saved.drawingTheme);
     const live = createInkLivePreview(this.app, (box, file, notePath, reference) => {
       let disposed = false;
       const component = new Component(); component.load();
@@ -254,6 +266,8 @@ export default class InkCommonsPlugin extends Plugin {
     this.registerEditorExtension(this.cursive.extension);
     this.addCommand({ id: 'toggle-cursive-typing', name: 'Toggle cursive typing in Live Preview',
       callback: () => this.setTyping({ enabled: !this.settings.typing.enabled }) });
+    // Auto follows Obsidian's theme as it changes.
+    if (this.app.workspace?.on) this.registerEvent(this.app.workspace.on('css-change', () => this.themes.refresh()));
     if (this.app.metadataCache?.on) this.registerEvent(this.app.metadataCache.on('changed', () => live.refresh()));
     if (this.app.vault?.on) this.registerEvent(this.app.vault.on('modify', () => live.refresh()));
     // Papers chosen for InkML files follow renamed and deleted files.
@@ -356,6 +370,8 @@ export default class InkCommonsPlugin extends Plugin {
         let replay: ReplayControls | null = null;
         let previewUrl: string | null = null;
         let editorAbort: AbortController | null = null;
+        let composite = false;
+        const untrackTheme = this.themes.track(box, () => { if (composite) void show(null).catch(error => box.setText(`InkCommons: ${error instanceof Error ? error.message : String(error)}`)); });
         const edit = (): void => { if (file.extension === 'svg') { advanced(); return; } void this.editSketch(file, xml, (updated, sketch) => { xml = updated; void show(sketch); }); };
         const advanced = (): void => { void editAdvanced(); };
         const unlink = (): void => { void removeSketch(false); };
@@ -380,18 +396,19 @@ export default class InkCommonsPlugin extends Plugin {
         const more = (button: HTMLButtonElement): void => { const rect = button.getBoundingClientRect(); makeMenu().showAtPosition({ x: rect.left, y: rect.bottom }, button.ownerDocument); };
         box.addEventListener('contextmenu', contextMenu);
         ctx.addChild(new class extends MarkdownRenderChild {
-          onunload(): void { editorAbort?.abort(); replay?.destroy(); replay = null; if (previewUrl) URL.revokeObjectURL(previewUrl); box.removeEventListener('contextmenu', contextMenu); }
+          onunload(): void { untrackTheme(); editorAbort?.abort(); replay?.destroy(); replay = null; if (previewUrl) URL.revokeObjectURL(previewUrl); box.removeEventListener('contextmenu', contextMenu); }
         }(box));
         const show = async (drawing: Drawing | null): Promise<void> => {
           replay?.destroy(); replay = null; box.empty();
           if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
+          composite = drawing === null;
           if (drawing === null) {
             if (xml.length > 4_000_000 || /<!DOCTYPE/i.test(xml)) throw new Error('Unsupported or oversized drawing.');
             if (await drawingStatus(xml) !== 'drawing') throw new Error('This SVG was changed outside InkCommons and cannot safely be edited.');
             const picture = await drawingSvg(xml);
             if (!picture) throw new Error('Cannot display this drawing.');
             requireSafeSvg(picture);
-            previewUrl = URL.createObjectURL(new Blob([picture], { type: 'image/svg+xml' }));
+            previewUrl = URL.createObjectURL(new Blob([themedPicture(picture, this.themes.resolve(box.ownerDocument))], { type: 'image/svg+xml' }));
             this.showComposite(box, box.createEl('img', { attr: { src: previewUrl, alt: 'Drawing' } }), xml);
             box.createEl('p', { text: 'Replay is not yet available for composite drawings.', cls: 'inkcommons-warning' });
           } else if (!drawing.shapes.length) {
@@ -412,7 +429,7 @@ export default class InkCommonsPlugin extends Plugin {
             if (current !== xml) throw new Error('The drawing changed. Reopen the note before editing.');
             const source = file.extension === 'inkml' ? toInkml(parseOwned(current)) : current;
             const paper = this.editorPaper(file.path);
-            const result = await openExtendedEditor(source, controller.signal, paper.options, this.editorStorage, { renderMermaid });
+            const result = await openExtendedEditor(source, controller.signal, paper.options, this.editorStorage, { renderMermaid }, this.themes);
             if (controller.signal.aborted) return;
             // Only the paper changed: InkML is unchanged, the preview shows the new paper.
             if (result.status === 'unchanged' && paper.changed() && file.extension === 'inkml') { await show(parseOwned(xml)); return; }
@@ -512,8 +529,9 @@ export default class InkCommonsPlugin extends Plugin {
     let replay: ReplayControls | null = null;
     let editor: AbortController | null = null;
     let disposed = false;
+    const untrackTheme = this.themes.track(box);
     ctx.addChild(new class extends MarkdownRenderChild {
-      onunload(): void { disposed = true; editor?.abort(); replay?.destroy(); replay = null; }
+      onunload(): void { disposed = true; untrackTheme(); editor?.abort(); replay?.destroy(); replay = null; }
     }(box));
     const inspect = (xml: string): { drawing: Drawing; canonical: string | null; owned: boolean } => {
       if (xml.length > 4_000_000 || /<!DOCTYPE/i.test(xml)) throw new Error('Unsupported or oversized InkML.');
@@ -554,7 +572,7 @@ export default class InkCommonsPlugin extends Plugin {
         const original = source; const { canonical, owned } = inspect(original);
         if (!canonical) throw new Error('This InkML cannot safely be edited.');
         const paper = this.editorPaper(path);
-        const result = await openExtendedEditor(canonical, controller.signal, paper.options, this.editorStorage, { renderMermaid });
+        const result = await openExtendedEditor(canonical, controller.signal, paper.options, this.editorStorage, { renderMermaid }, this.themes);
         if (!controller.signal.aborted && !disposed && result.status === 'unchanged' && paper.changed()) { show(); return; }
         if (controller.signal.aborted || result.status === 'cancelled' || result.status === 'unchanged') return;
         if (result.status === 'emptied') { new Notice('The drawing was emptied. The original was kept.', 10000); return; }
@@ -579,8 +597,10 @@ export default class InkCommonsPlugin extends Plugin {
   private async renderStandardSvg(box: HTMLElement, ctx: MarkdownPostProcessorContext, initial: string, save: (original: string, updated: string) => Promise<void>, remove?: RemoveAttachment): Promise<void> {
     let source = initial, previewUrl: string | null = null;
     let editor: AbortController | null = null, disposed = false;
+    // Composite pictures are re-rendered: their embedded pictures are turned back on a dark sheet.
+    const untrackTheme = this.themes.track(box, () => { if (!disposed) void show().catch(error => box.setText(`InkCommons: ${error instanceof Error ? error.message : String(error)}`)); });
     ctx.addChild(new class extends MarkdownRenderChild {
-      onunload(): void { disposed = true; editor?.abort(); if (previewUrl) URL.revokeObjectURL(previewUrl); }
+      onunload(): void { disposed = true; untrackTheme(); editor?.abort(); if (previewUrl) URL.revokeObjectURL(previewUrl); }
     }(box));
     const show = async (): Promise<void> => {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -590,7 +610,7 @@ export default class InkCommonsPlugin extends Plugin {
       if (disposed) return;
       if (!picture) throw new Error('Cannot display this drawing.');
       requireSafeSvg(picture);
-      previewUrl = URL.createObjectURL(new Blob([picture], { type: 'image/svg+xml' }));
+      previewUrl = URL.createObjectURL(new Blob([themedPicture(picture, this.themes.resolve(box.ownerDocument))], { type: 'image/svg+xml' }));
       this.showComposite(box, box.createEl('img', { attr: { src: previewUrl, alt: 'Drawing' } }), source);
       box.createEl('p', { text: 'Replay is not yet available for composite drawings.', cls: 'inkcommons-warning' });
       if (remove) this.addStandardActions(box, () => { void edit(); }, deleteFile => { void remove(deleteFile, source); }, () => { void this.copyRecognisedText({ svg: true }); });
@@ -604,7 +624,7 @@ export default class InkCommonsPlugin extends Plugin {
       const controller = new AbortController(); editor = controller;
       try {
         const original = source;
-        const result = await openExtendedEditor(original, controller.signal, this.editorPaper(null).options, this.editorStorage, { renderMermaid });
+        const result = await openExtendedEditor(original, controller.signal, this.editorPaper(null).options, this.editorStorage, { renderMermaid }, this.themes);
         if (controller.signal.aborted || result.status === 'cancelled' || result.status === 'unchanged') return;
         if (result.status === 'emptied') { new Notice('The drawing was emptied. The original was kept.', 10000); return; }
         if (drawingFormat(result.text) !== 'svg') throw new Error('Unsupported drawing format.');
@@ -825,7 +845,7 @@ export default class InkCommonsPlugin extends Plugin {
     try {
       const source = toInkml(drawing);
       const paper = this.editorPaper(null);
-      const result = await openExtendedEditor(source, controller.signal, paper.options, this.editorStorage, { renderMermaid });
+      const result = await openExtendedEditor(source, controller.signal, paper.options, this.editorStorage, { renderMermaid }, this.themes);
       if (controller.signal.aborted) return;
       const prepared = prepareNewDrawing(result);
       if (!prepared) return;
@@ -855,7 +875,7 @@ export default class InkCommonsPlugin extends Plugin {
         });
         onSaved(updated, data);
         new Notice('Sketch saved.');
-      }).open();
+      }, this.themes).open();
     } catch (error) { new Notice(`InkCommons: ${error instanceof Error ? error.message : String(error)}`, 10000); }
   }
   private async sketchPath(name: string, notePath: string): Promise<string> {

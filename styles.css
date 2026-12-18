@@ -64,6 +64,21 @@
 .inkcommons-debug-table :is(th, td) { padding: 0.25em 0.6em; border-bottom: 1px solid var(--background-modifier-border); text-align: right; white-space: nowrap; }
 .inkcommons-debug-table :is(thead th, tbody th) { text-align: left; }
 
+/* Drawing theme (Settings → Drawings → Drawing theme). Light is the plain sheet. Dark shows the
+   same sheet through the filter of Core's dark paper (UI-023): white paper turns black, black ink
+   white, other colours keep their hue with their lightness turned round. Display only: the stored
+   ink never changes. Pictures inside a drawing are turned back. Keep DARK_SHEET_FILTER in
+   src/drawing-theme.ts equal to this filter. */
+.inkcommons-preview.inkcommons-theme-dark .inkcommons-picture { filter: invert(1) hue-rotate(180deg); }
+.inkcommons-preview.inkcommons-theme-dark > img { filter: invert(1) hue-rotate(180deg); }
+.inkcommons-editor.inkcommons-theme-dark .inkcommons-surface { filter: invert(1) hue-rotate(180deg); }
+.inkcommons-editor-host.inkcommons-theme-dark { --bg: #14181f; --surface: #1d232c; --text: #e6eaf0; --muted: #9aa5b5; --border: #333c49; --accent: #6ea2f5; --accent-contrast: #0b1220; --danger: #ff8a80; --sel: rgba(110, 162, 245, 0.25); color-scheme: dark; }
+.inkcommons-editor-host.inkcommons-theme-dark .draw-scroll { background: #0e1116; }
+.inkcommons-editor-host.inkcommons-theme-dark .draw-sheet { filter: invert(1) hue-rotate(180deg); }
+.inkcommons-editor-host.inkcommons-theme-dark .draw-sheet image { filter: invert(1) hue-rotate(180deg); }
+.inkcommons-editor-host.inkcommons-theme-dark .draw-text-editor { filter: invert(1) hue-rotate(180deg); }
+.inkcommons-editor-host.inkcommons-theme-dark .draw-sketch .draw-swatch::before { filter: invert(1) hue-rotate(180deg); }
+
 /* Hide only ranges with a successfully painted local equivalent. */
 ::highlight(inkcommons-cursive) {
   color: transparent;

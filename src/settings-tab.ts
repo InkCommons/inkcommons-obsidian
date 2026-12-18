@@ -1,5 +1,6 @@
 import { PluginSettingTab, type App, type Plugin, type SettingDefinition, type SettingDefinitionItem } from 'obsidian';
 import { typingOptions, type TypingOptions } from './cursive/typing.js';
+import { DRAWING_THEMES, type DrawingTheme } from './drawing-theme';
 import { isPaperKind, PAPER_SPACING_RANGE, RECOGNITION_LANGUAGES, RECOGNITION_MARK_ORDERS, RECOGNITION_OUTPUTS, type FlattenMode, type FolderMode, type InkSettings } from './storage';
 
 /** The part of the plugin the settings tab reads and writes. */
@@ -7,6 +8,7 @@ export interface SettingsOwner {
   settings: InkSettings;
   setTyping(change: Partial<TypingOptions>): Promise<void>;
   setShowFilename(show: boolean): void;
+  setDrawingTheme(theme: DrawingTheme): void;
   persistSettings(): Promise<void>;
 }
 
@@ -54,6 +56,7 @@ export class InkSettingsTab extends PluginSettingTab {
         { name: 'Crop ink previews', desc: 'Fit handwritten ink in notes to its strokes. This does not change the stored drawing.', control: { type: 'toggle', key: 'cropPreview' } },
         { name: 'Preview margin', desc: 'Space around cropped ink, in drawing units (0–200).', control: { type: 'number', key: 'cropPadding', min: 0, max: 200, step: 1, validate: rangeError(0, 200) } },
         { name: 'Paper', desc: 'Default paper behind drawings. Choose another paper for one sketch from the paper menu of the drawing editor. The paper is never saved in the ink.', control: { type: 'dropdown', key: 'paper', options: { blank: 'Blank', squares: 'Squares', ruled: 'Ruled lines', seyes: 'Seyès (French ruling)', dots: 'Dot grid' } } },
+        { name: 'Drawing theme', desc: 'Sheet and ink colours of the drawing editor and of drawings in notes. Auto follows Obsidian’s theme. Dark shows black ink as white and lightens dark colours; the stored ink never changes.', control: { type: 'dropdown', key: 'drawingTheme', options: { light: 'Light', dark: 'Dark', auto: 'Auto (follow Obsidian)' } } },
         { name: 'Show paper in notes', desc: 'Display the paper behind sketches in reading view and Live Preview, not only in the editor.', control: { type: 'toggle', key: 'paperInPreview' } },
         { name: 'Square and dot spacing (mm)', desc: 'Squares and dot grid. Default 5 mm, using 96 CSS pixels per inch. Physical screen size varies. Also the snap step.', control: { type: 'number', key: 'gridStepMm', min: 1, max: 100, step: 0.5, validate: rangeError(...PAPER_SPACING_RANGE.gridStepMm) } },
         { name: 'Ruled line spacing (mm)', desc: 'Distance between ruled lines. Default 8 mm.', control: { type: 'number', key: 'ruledStepMm', min: 2, max: 50, step: 0.5, validate: rangeError(...PAPER_SPACING_RANGE.ruledStepMm) } },
@@ -104,6 +107,7 @@ export class InkSettingsTab extends PluginSettingTab {
       return;
     }
     if (key === 'showFilename' && typeof value === 'boolean') owner.setShowFilename(value);
+    else if (key === 'drawingTheme' && isOneOf<DrawingTheme>(DRAWING_THEMES, value)) owner.setDrawingTheme(value);
     else if (isOneOf<DrawingFlag>(drawingFlags, key) && typeof value === 'boolean') settings[key] = value;
     else if (key === 'cropPadding' && inRange(value, 0, 200)) settings.cropPadding = value;
     else if ((key === 'gridStepMm' || key === 'ruledStepMm' || key === 'seyesStepMm') && inRange(value, PAPER_SPACING_RANGE[key][0], PAPER_SPACING_RANGE[key][1])) settings[key] = value;

@@ -393,6 +393,47 @@ describe('standard InkML references', () => {
     expect(foreignBlock.textContent).toContain('Preview only');
     expect(foreignBlock.querySelector('button[aria-label="Edit drawing"]')).toBeNull();
   });
+  it('gives note previews the drawing theme, Light by default, and follows the setting and Obsidian live', async () => {
+    const { default: Plugin } = await import('../src/main');
+    const { TFile } = await import('obsidian');
+    const xml = readFileSync('tests/fixtures/pressure-demo.inkml', 'utf8');
+    const note = new (TFile as any)('notes/note.md', 'md');
+    const file = new (TFile as any)('notes/pressure-demo.inkml', 'inkml');
+    const events: Record<string, () => void> = {};
+    const app = {
+      workspace: { on: (name: string, callback: () => void) => { events[name] = callback; return {}; } },
+      vault: { getAbstractFileByPath: () => note, read: vi.fn(async () => xml) }, metadataCache: { getFirstLinkpathDest: vi.fn(() => file) },
+    };
+    const plugin = new Plugin(app as any, {} as any) as any;
+    plugin.loadData = async () => ({ paper: 'ruled' });
+    await plugin.onload();
+    expect(plugin.settings.drawingTheme).toBe('light');
+    const ctx = { sourcePath: note.path, addChild: vi.fn(), getSectionInfo: () => ({ lineStart: 0, lineEnd: 2 }) };
+    const inline = document.createElement('div');
+    await plugin.processors.inkml(xml, inline, ctx);
+    const section = document.createElement('div');
+    section.innerHTML = '<p><a class="internal-link" data-href="pressure-demo.inkml">Drawing</a></p>';
+    await plugin.postprocessor(section, ctx);
+    const previews = [inline.querySelector('.inkcommons-preview')!, section.querySelector('.inkcommons-preview')!];
+    document.body.classList.add('theme-dark');
+    for (const preview of previews) {
+      expect(preview.querySelector('.inkcommons-picture svg')).not.toBeNull();
+      expect(preview.classList.contains('inkcommons-theme-light')).toBe(true);
+    }
+    const tab = plugin.tab;
+    const group = tab.getSettingDefinitions().find((item: any) => item.heading === 'Drawings');
+    expect(group.items.find((item: any) => item.control.key === 'drawingTheme').control.options).toEqual({ light: 'Light', dark: 'Dark', auto: 'Auto (follow Obsidian)' });
+    await tab.setControlValue('drawingTheme', 'auto');
+    expect(plugin.saved.at(-1).drawingTheme).toBe('auto');
+    for (const preview of previews) expect(preview.classList.contains('inkcommons-theme-dark')).toBe(true);
+    document.body.classList.remove('theme-dark'); events['css-change']!();
+    for (const preview of previews) expect(preview.classList.contains('inkcommons-theme-light')).toBe(true);
+    await tab.setControlValue('drawingTheme', 'dark');
+    for (const preview of previews) expect(preview.classList.contains('inkcommons-theme-dark')).toBe(true);
+    await tab.setControlValue('drawingTheme', 'sepia');
+    expect(tab.getControlValue('drawingTheme')).toBe('dark');
+    plugin.onunload();
+  });
   it('previews InkCommons SVG links without turning unrelated SVG links into drawings', async () => {
     const { default: Plugin } = await import('../src/main');
     const { emptyDrawing, toSvg } = await import('@inkcommons/core/editor');
