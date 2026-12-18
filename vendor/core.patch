@@ -1,8 +1,16 @@
 diff --git a/src/editor/draw/editor.ts b/src/editor/draw/editor.ts
-index 5e10e35..0303ad5 100644
+index 5e10e35..7f38009 100644
 --- a/src/editor/draw/editor.ts
 +++ b/src/editor/draw/editor.ts
-@@ -13,6 +13,7 @@ import {
+@@ -6,13 +6,14 @@ import { attachZoomPan, zoomAt } from '../app/zoom-pan';
+ import { button, h } from '../app/dom';
+ import { immersive } from '../app/immersive';
+ import { askSignature, fitSize, pngDataUrl, signButton } from '../app/mark';
+-import { t } from '../i18n';
++import { getLocale, t } from '../i18n';
+ import { segmentDistance } from '../ink-geometry/distance';
+ import {
+   bbox, connectionPoints, duplicate, emptyDrawing, formatValue, highlightShape, mirror, moveShapes, newId, placeSymbol, reconnect, remove, rotate, route, shapeById, snap, strokesHit,
    type Drawing, type End, type FreeShape, type LineShape, type Pt, type Shape, type TextRun, type TextShape,
  } from './model';
  import { NOMINAL_PRESSURE } from './pressure';
@@ -10,23 +18,42 @@ index 5e10e35..0303ad5 100644
  import { exportPng } from './raster';
  import { lineSizes, normalizeRuns, runsFromHtml, runsOf, runsToHtml, styleRuns } from './rich';
  import { drawingBody, shapeSvg, toSvg } from './svg';
-@@ -22,6 +23,7 @@ import { fitZoom, lassoPick, preferPressure, pressurePreferred, SKETCH_COLOURS,
+@@ -21,7 +22,9 @@ import { askConfirm } from '../app/dialogs';
+ import { fitZoom, lassoPick, preferPressure, pressurePreferred, SKETCH_COLOURS, SKETCH_WIDTHS } from './sketch';
  import { keyCommand, withKey, type KeyCommand } from './keys';
  import { growCanvas } from '../../canvas';
++import { normalizePaper, paperSpacingMm, paperSvg, samePaper, standardPapers, type Paper } from '../../paper';
  import type { EditorStorage } from '../app/storage';
 +import { passiveMermaidSvg, type MermaidRenderer } from './mermaid';
  
  /** DRAW-028: the lasso; DRAW-029: the hand, both of the sketch bar. */
  export type Tool = 'select' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'free' | 'highlight' | 'text' | 'wire' | 'eraser' | 'lasso' | 'hand';
-@@ -29,6 +31,7 @@ export type Tool = 'select' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'free' | '
+@@ -29,9 +32,24 @@ export type Tool = 'select' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'free' | '
  /** PDF-021: how the editor opens — over a picture of a PDF page, for example. */
  export interface DrawOptions {
    storage?: EditorStorage;
 +  renderMermaid?: MermaidRenderer;
    expandable?: boolean;
    gridSpacing?: number;
++  /** Legacy: squares of `gridSpacing` (true) or blank paper (false) when `paper` is not given. */
    gridVisible?: boolean;
-@@ -100,6 +103,8 @@ export function shapeName(s: Shape): string {
++  /**
++   * The host's paper, shown when the drawing has none of its own. The user may
++   * choose another one for the drawing; it is kept in `Drawing.paper`.
++   */
++  paper?: Paper;
++  /** The papers of the paper menu; by default `standardPapers()`, the squares at `gridSpacing` when given. */
++  papers?: Paper[];
++  /**
++   * Called once when the user keeps the drawing, before the editor resolves,
++   * if the paper shown then differs from the paper shown at opening. Lets a
++   * host remember the paper of a drawing whose format cannot hold it (InkML).
++   */
++  onPaperChange?: (paper: Paper) => void;
+   /** Cancel an open editor when the host is unloaded or revoked. */
+   signal?: AbortSignal;
+   /** A picture under the drawing, the size of the drawing, not part of it. */
+@@ -100,6 +118,8 @@ export function shapeName(s: Shape): string {
        return t('draw.ellipse');
      case 'free':
        return s.highlight ? t('pdf.highlight') : t('draw.free');
@@ -35,7 +62,74 @@ index 5e10e35..0303ad5 100644
      case 'image':
        return s.alt ? `${t('draw.picture')}: ${s.alt}` : t('draw.picture');
      default:
-@@ -316,7 +321,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+@@ -113,6 +133,9 @@ export function symbolPreview(def: SymbolDef): string {
+   return `<svg xmlns="${SVG_NS}" viewBox="${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}" width="44" height="32" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">${def.body}</g></svg>`;
+ }
+ 
++/** A pattern ID for each editor, as several may share a document. */
++let paperIds = 0;
++
+ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawOptions = {}): Promise<Drawing | null> {
+   return new Promise((resolve) => {
+     let d: Drawing = initial ? structuredClone(initial) : emptyDrawing();
+@@ -122,8 +145,18 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+     let tool: Tool = options.tool ?? 'select';
+     let selected: string[] = [];
+     let zoom = 1;
+-    let gridVisible = options.gridVisible;
+     const gridSpacing = Number.isFinite(options.gridSpacing) && options.gridSpacing! > 0 ? options.gridSpacing! : 10;
++    // The paper: the drawing's own, else the host's, else the legacy grid setting of the host or of the drawing.
++    const squares = (): Paper => ({ kind: 'squares', spacing: gridSpacing });
++    const hostPaper = normalizePaper(options.paper) ?? (options.gridVisible === undefined ? undefined : options.gridVisible ? squares() : { kind: 'blank' });
++    const shownPaper = (): Paper => normalizePaper(d.paper) ?? hostPaper ?? (d.showGrid ? squares() : { kind: 'blank' });
++    const openedPaper = shownPaper();
++    const givenPapers = (options.papers ?? []).map(normalizePaper).filter((p): p is Paper => !!p);
++    const paperChoices = givenPapers.length ? givenPapers : standardPapers().map((p) => (p.kind === 'squares' && options.gridSpacing !== undefined ? squares() : p));
++    /** The paper the grid key brings back. */
++    let lastPaper = openedPaper.kind !== 'blank' ? openedPaper : (paperChoices.find((p) => p.kind !== 'blank') ?? squares());
++    const paperId = `draw-paper-${++paperIds}`;
++    let paperKey = '';
+     let highlighterOpacity = 0.4;
+     /** The text typed in place (PDF-021). */
+     let editing: { id: string; created: boolean; before: string } | undefined;
+@@ -143,15 +176,14 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+ 
+     // --- stage ---------------------------------------------------------------
+     const svg = svgEl('svg', { class: 'draw-stage', tabindex: 0, role: 'application', 'aria-roledescription': t('draw.canvas'), 'aria-label': t('draw.canvas') });
+-    const defs = svgEl('defs');
+-    defs.innerHTML = `<pattern id="draw-grid" width="${gridSpacing}" height="${gridSpacing}" patternUnits="userSpaceOnUse"><path d="M${gridSpacing} 0H0V${gridSpacing}" fill="none" stroke="#c8d0da" stroke-width="0.5"/></pattern>`;
+     const paper = svgEl('rect', { x: 0, y: 0, fill: '#ffffff' });
+-    const grid = svgEl('rect', { x: 0, y: 0, fill: 'url(#draw-grid)', 'pointer-events': 'none' });
++    // The ruling of the paper: presentation only, never part of the drawing nor of its exports.
++    const ruling = svgEl('g', { class: 'draw-paper', 'pointer-events': 'none' });
+     const content = svgEl('g', { class: 'draw-content' });
+     const overlay = svgEl('g', { class: 'draw-overlay' });
+     // PDF-021: the page under the drawing.
+     const background = options.background ? svgEl('image', { href: options.background, x: 0, y: 0, preserveAspectRatio: 'none', 'pointer-events': 'none', class: 'draw-background' }) : undefined;
+-    svg.append(defs, paper, ...(background ? [background] : []), grid, content, overlay);
++    svg.append(paper, ...(background ? [background] : []), ruling, content, overlay);
+     const sheet = h('div', { class: 'draw-sheet' }, svg);
+     const stage = h('div', { class: 'draw-scroll' }, sheet);
+     // The text editor (PDF-021) lies over the drawing, in the scrolled area.
+@@ -299,15 +331,13 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+       svg.setAttribute('viewBox', `${d.originX ?? 0} ${d.originY ?? 0} ${d.width} ${d.height}`);
+       svg.setAttribute('width', String(d.width * zoom));
+       svg.setAttribute('height', String(d.height * zoom));
+-      for (const r of [paper, grid, ...(background ? [background] : [])]) {
++      for (const r of [paper, ...(background ? [background] : [])]) {
+         r.setAttribute('x', String(d.originX ?? 0));
+         r.setAttribute('y', String(d.originY ?? 0));
+         r.setAttribute('width', String(d.width));
+         r.setAttribute('height', String(d.height));
+       }
+-      const showGrid = gridVisible ?? !!d.showGrid;
+-      grid.toggleAttribute('hidden', !showGrid);
+-      grid.style.display = showGrid ? '' : 'none';
++      renderPaper();
+       content.innerHTML = drawingBody(d);
+       // The text being typed is shown by its editor alone.
+       if (editing) content.querySelector<SVGElement>(`[data-id="${CSS.escape(editing.id)}"]`)?.setAttribute('visibility', 'hidden');
+@@ -316,7 +346,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
          const b = bbox(s) ?? domBox(s.id);
          if (!b) continue;
          overlay.append(svgEl('rect', { x: b[0] - 3, y: b[1] - 3, width: b[2] - b[0] + 6, height: b[3] - b[1] + 6, class: 'draw-selection' }));
@@ -44,7 +138,7 @@ index 5e10e35..0303ad5 100644
          if (s.kind === 'line' && selected.length === 1)
            for (const [i, p] of s.points.entries()) {
              const end = i === 0 || i === s.points.length - 1;
-@@ -350,7 +355,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+@@ -350,7 +380,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
          if (document.activeElement !== valueInput) valueInput.value = one.value ?? '';
        }
        if ((one?.kind === 'text' || one?.kind === 'line') && document.activeElement !== textInput) textInput.value = one.kind === 'text' ? one.text : (one.label ?? '');
@@ -53,7 +147,17 @@ index 5e10e35..0303ad5 100644
          strokeInput.value = /^#[0-9a-f]{6}$/i.test(one.stroke ?? '') ? one.stroke! : '#000000';
          noFill.checked = !one.fill || one.fill === 'none';
          if (!noFill.checked && /^#[0-9a-f]{6}$/i.test(one.fill!)) fillInput.value = one.fill!;
-@@ -502,6 +507,10 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+@@ -368,8 +398,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+       if (focused) objects.querySelector<HTMLElement>(`[data-id="${CSS.escape(focused)}"]`)?.focus();
+       undoBtn.disabled = !undo.length;
+       redoBtn.disabled = !redo.length;
+-      // DRAW-031: the grid and the snap as the drawing has them (undo brings them back too).
+-      gridBtn.setAttribute('aria-pressed', String(gridVisible ?? !!d.showGrid));
++      // DRAW-031: the snap as the drawing has it (undo brings it back too).
+       snapBtn.setAttribute('aria-pressed', String(d.grid > 0));
+       syncSketch();
+       netlistBtn.hidden = bomBtn.hidden = !electrical();
+@@ -502,6 +531,10 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
        });
      };
  
@@ -64,7 +168,7 @@ index 5e10e35..0303ad5 100644
      svg.addEventListener('pointerdown', (e) => {
        if (e.pointerType === 'pen') penSeen = true;
        // DRAW-023: a finger moves the view (see the stage).
-@@ -712,7 +721,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+@@ -712,7 +745,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
            s.w = Math.max(d.grid || 4, q[0] - s.x);
            s.h = Math.max(d.grid || 4, q[1] - s.y);
            render();
@@ -73,7 +177,66 @@ index 5e10e35..0303ad5 100644
            // A picture keeps its proportions (Shift stretches it).
            const w = Math.max(8, p[0] - s.x);
            const h = Math.max(8, p[1] - s.y);
-@@ -1436,12 +1445,96 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+@@ -1303,14 +1336,53 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+     const undoBtn = button(t('common.undo'), doUndo, { text: '↶', title: t('common.undo') });
+     const redoBtn = button(t('common.redo'), doRedo, { text: '↷', title: t('common.redo') });
+     const zoomLabel = h('span', { class: 'draw-zoom' }, '100 %');
+-    // DRAW-031: the grid and the snap, buttons pressed or not, so that they are commands of the palette too.
+-    const gridBtn = button(t('draw.gridShow'), () => toggleGrid(), { text: t('draw.grid'), title: withKey(t('draw.gridShow'), 'grid'), pressed: gridVisible ?? !!d.showGrid });
++    // DRAW-031: the snap, a button pressed or not, so that it is a command of the palette too.
+     const snapBtn = button(t('draw.snapToGrid'), () => toggleSnap(), { text: t('draw.snap'), title: withKey(t('draw.snapToGrid'), 'snap'), pressed: d.grid > 0 });
+-    function toggleGrid(): void {
+-      if (gridVisible === undefined) d.showGrid = !d.showGrid;
+-      else gridVisible = !gridVisible;
++    // The paper menu, in the toolbar and in the sketch bar; the grid key shows or hides the paper.
++    let paperOptions: Paper[] = [];
++    const mmFormat = new Intl.NumberFormat(getLocale(), { maximumFractionDigits: 1 });
++    const paperLabel = (p: Paper): string => {
++      const mm = paperSpacingMm(p);
++      const name = t(`draw.paper.${p.kind}`);
++      if (mm === undefined) return name;
++      return t(p.margin === undefined ? 'draw.paper.size' : 'draw.paper.sizeMargin', { name, mm: mmFormat.format(mm) });
++    };
++    const paperMenu = (): HTMLSelectElement => {
++      const menu = h('select', { class: 'draw-paper-menu', 'aria-label': t('draw.paper'), title: withKey(t('draw.paperTitle'), 'grid') });
++      menu.addEventListener('change', () => {
++        const chosen = paperOptions[Number(menu.value)];
++        if (chosen) setPaper(chosen);
++      });
++      return menu;
++    };
++    const paperMenus = [paperMenu(), ...(sketch ? [paperMenu()] : [])];
++    function renderPaper(): void {
++      const shown = shownPaper();
++      const box = { x: d.originX ?? 0, y: d.originY ?? 0, width: d.width, height: d.height };
++      const key = JSON.stringify([shown, box]);
++      if (key === paperKey) return;
++      paperKey = key;
++      ruling.innerHTML = paperSvg(shown, box, { id: paperId });
++      ruling.dataset.paper = shown.kind;
++      paperOptions = paperChoices.some((p) => samePaper(p, shown)) ? paperChoices : [...paperChoices, shown];
++      const index = paperOptions.findIndex((p) => samePaper(p, shown));
++      for (const menu of paperMenus) {
++        menu.replaceChildren(...paperOptions.map((p, i) => h('option', { value: String(i), selected: i === index }, paperLabel(p))));
++        menu.value = String(index);
++      }
++    }
++    function setPaper(chosen: Paper): void {
++      const p = normalizePaper(chosen);
++      if (!p) return;
++      d.paper = p;
++      // Older readers only know the grid switch.
++      d.showGrid = p.kind !== 'blank';
++      if (p.kind !== 'blank') lastPaper = p;
+       render();
+     }
++    function toggleGrid(): void {
++      setPaper(shownPaper().kind === 'blank' ? lastPaper : { kind: 'blank' });
++    }
+     function toggleSnap(): void {
+       d.grid = d.grid > 0 ? 0 : gridSpacing;
+       render();
+@@ -1436,12 +1508,104 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
        search.focus();
        search.select();
      };
@@ -165,13 +328,38 @@ index 5e10e35..0303ad5 100644
      const finish = (value: Drawing | null): void => {
        if (finished) return;
        finished = true;
++      // The host learns of a new paper only when the drawing is kept.
++      if (value && options.onPaperChange && !samePaper(shownPaper(), openedPaper)) {
++        try {
++          options.onPaperChange(shownPaper());
++        } catch {
++          // A failing host callback must not lose the drawing.
++        }
++      }
 +      imageJob++;
 +      mermaidAbort?.abort();
 +      mermaidDialog?.remove();
        document.removeEventListener('selectionchange', selectionChanged);
        options.signal?.removeEventListener('abort', abort);
        if (editing) closeText();
-@@ -1691,6 +1784,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+@@ -1477,7 +1641,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+         button(t('draw.zoomIn'), () => setZoom(zoom * 1.25), { text: '+', title: withKey(t('draw.zoomIn'), 'zoomIn') }),
+         // DRAW-030: the fit to the view of the sketch bar (DRAW-027), in the full toolbar too.
+         iconButton(button(t('draw.sketch.fitView'), () => fitView(), { text: '', title: withKey(t('draw.sketch.fitViewTitle'), 'fitView') }), ICONS.fit),
+-        gridBtn,
++        paperMenus[0]!,
+         snapBtn,
+       ),
+       ...(panelButtons.length ? [h('span', { class: 'draw-group' }, ...panelButtons)] : []),
+@@ -1623,6 +1787,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+         sketchButton(t('draw.zoomOut'), () => setZoom(zoom / 1.25), '−', { title: withKey(t('draw.zoomOut'), 'zoomOut') }),
+         sketchButton(t('draw.sketch.fitView'), fitView, ICONS.fit, { title: withKey(t('draw.sketch.fitViewTitle'), 'fitView'), svg: true }),
+         sketchButton(t('draw.sketch.recentre'), recentre, ICONS.recentre, { title: t('draw.sketch.recentreTitle'), svg: true }),
++        ...paperMenus.slice(1),
+       ),
+       group(
+         t('draw.sketch.more'),
+@@ -1691,6 +1856,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
        e.preventDefault();
        if (!undo.length || (await askConfirm(t('draw.discard')))) finish(null);
      });
@@ -180,10 +368,10 @@ index 5e10e35..0303ad5 100644
      document.addEventListener('selectionchange', selectionChanged);
      try {
 diff --git a/src/editor/draw/embed-api.ts b/src/editor/draw/embed-api.ts
-index f02d28c..0e1c43f 100644
+index f02d28c..1c0931b 100644
 --- a/src/editor/draw/embed-api.ts
 +++ b/src/editor/draw/embed-api.ts
-@@ -4,6 +4,7 @@
+@@ -4,10 +4,12 @@
   */
  import { t } from '../i18n';
  import type { EditorStorage } from '../app/storage';
@@ -191,7 +379,12 @@ index f02d28c..0e1c43f 100644
  import type { Tool } from './editor';
  import { drawingStatus } from './digest';
  import { fromInkml, INKML_NS, toInkml } from './inkml';
-@@ -18,6 +19,8 @@ export { drawingStatus, isDrawing };
+ import type { Drawing } from './model';
++import type { Paper } from '../../paper';
+ import { canEditInkTimeline, InkTimeline } from './ink-timeline';
+ import { drawingFromSvg } from './open';
+ import { fromSvg, isDrawing, pictureSvg, toSvg } from './svg';
+@@ -18,14 +20,23 @@ export { drawingStatus, isDrawing };
  export interface HostDrawOptions {
    /** Optional host-managed editor preferences and remembered signature storage. */
    storage?: EditorStorage;
@@ -200,12 +393,28 @@ index f02d28c..0e1c43f 100644
    /** Expand the canvas in every direction while preserving ink coordinates. */
    expandable?: boolean;
    /** Minimum canvas dimensions for coordinate-preserving ink. */
-@@ -109,7 +112,7 @@ async function editModel(host: HTMLElement, initial: Drawing | undefined, ink: b
+   minWidth?: number;
+   minHeight?: number;
+-  /** Editor grid in drawing units; visibility is an editor preference. */
++  /** Editor grid in drawing units, for the snap and the default squares. */
+   gridSpacing?: number;
++  /** Legacy: squares (true) or blank paper (false) when `paper` is not given. */
+   gridVisible?: boolean;
++  /** The host's paper, shown when the drawing has none of its own (see `DrawOptions.paper`). */
++  paper?: Paper;
++  /** The papers of the paper menu. */
++  papers?: Paper[];
++  /** Called when the drawing is kept with another paper than at opening; InkML cannot hold the paper. */
++  onPaperChange?: (paper: Paper) => void;
+   /** Cancel an open editor when the host is unloaded or revoked. */
+   signal?: AbortSignal;
+   /** Open the source-preserving ordinal timeline for a flat, untimed XY InkML file. */
+@@ -109,7 +120,7 @@ async function editModel(host: HTMLElement, initial: Drawing | undefined, ink: b
    // EMBED-026: ink opens with the sketch bar, as it opens with the freehand tool, unless told otherwise.
    const sketch = options.sketch ?? ink;
    const { editDrawing: openEditor } = await import('./editor');
 -  return openEditor(host, initial, { ...(tool ? { tool } : {}), ...(full !== undefined ? { full } : {}), ...(title !== undefined ? { title } : {}), ...(sketch ? { sketch } : {}), ...(options.signal ? { signal: options.signal } : {}), ...(options.expandable ? { expandable: true } : {}), ...(options.gridSpacing !== undefined ? { gridSpacing: options.gridSpacing } : {}), ...(options.gridVisible !== undefined ? { gridVisible: options.gridVisible } : {}), ...(options.storage ? { storage: options.storage } : {}) });
-+  return openEditor(host, initial, { ...(tool ? { tool } : {}), ...(full !== undefined ? { full } : {}), ...(title !== undefined ? { title } : {}), ...(sketch ? { sketch } : {}), ...(options.signal ? { signal: options.signal } : {}), ...(options.expandable ? { expandable: true } : {}), ...(options.gridSpacing !== undefined ? { gridSpacing: options.gridSpacing } : {}), ...(options.gridVisible !== undefined ? { gridVisible: options.gridVisible } : {}), ...(options.storage ? { storage: options.storage } : {}), ...(options.renderMermaid ? { renderMermaid: options.renderMermaid } : {}) });
++  return openEditor(host, initial, { ...(tool ? { tool } : {}), ...(full !== undefined ? { full } : {}), ...(title !== undefined ? { title } : {}), ...(sketch ? { sketch } : {}), ...(options.signal ? { signal: options.signal } : {}), ...(options.expandable ? { expandable: true } : {}), ...(options.gridSpacing !== undefined ? { gridSpacing: options.gridSpacing } : {}), ...(options.gridVisible !== undefined ? { gridVisible: options.gridVisible } : {}), ...(options.paper ? { paper: options.paper } : {}), ...(options.papers ? { papers: options.papers } : {}), ...(options.onPaperChange ? { onPaperChange: options.onPaperChange } : {}), ...(options.storage ? { storage: options.storage } : {}), ...(options.renderMermaid ? { renderMermaid: options.renderMermaid } : {}) });
  }
  
  /**
@@ -333,10 +542,18 @@ index 0000000..0e76867
 +  return new XMLSerializer().serializeToString(root);
 +}
 diff --git a/src/editor/draw/model.ts b/src/editor/draw/model.ts
-index 3128837..e8dd215 100644
+index 3128837..c4c0a95 100644
 --- a/src/editor/draw/model.ts
 +++ b/src/editor/draw/model.ts
-@@ -65,10 +65,12 @@ export interface SymbolShape extends Style { id: string; kind: 'symbol'; sym: st
+@@ -6,6 +6,7 @@ import { HIGHLIGHT } from '../app/mark';
+ import { pressureRadius } from './pressure';
+ import { lineGap, lineSizes, runLines, runsOf } from './rich';
+ import { symbolDef, type Pt } from './symbols';
++import type { Paper } from '../../paper';
+ 
+ export type { Pt };
+ 
+@@ -65,10 +66,12 @@ export interface SymbolShape extends Style { id: string; kind: 'symbol'; sym: st
  export interface PathShape extends Style { id: string; kind: 'path'; d: string; dx?: number; dy?: number }
  /** PDF-021: a picture (a signature…), a data URL, stretched over its box. */
  export interface ImageShape { id: string; kind: 'image'; x: number; y: number; w: number; h: number; href: string; alt?: string; opacity?: number }
@@ -350,7 +567,21 @@ index 3128837..e8dd215 100644
  
  export interface Drawing {
    width: number;
-@@ -131,6 +133,7 @@ export function bbox(s: Shape): [number, number, number, number] | undefined {
+@@ -78,7 +81,13 @@ export interface Drawing {
+   originY?: number;
+   /** Grid step; 0 for none. */
+   grid: number;
++  /** Legacy grid visibility, kept for older readers; `paper` takes precedence. */
+   showGrid?: boolean;
++  /**
++   * The writing paper chosen for this drawing. Presentation only: it is never
++   * drawn into the picture or the exports. Absent, the host's paper applies.
++   */
++  paper?: Paper;
+   /** Alternative text (DRAW-011). */
+   alt?: string;
+   shapes: Shape[];
+@@ -131,6 +140,7 @@ export function bbox(s: Shape): [number, number, number, number] | undefined {
      case 'rect':
      case 'ellipse':
      case 'image':
@@ -381,7 +612,7 @@ index a8c1631..c03577c 100644
        return `<image${id} x="${n(s.x)}" y="${n(s.y)}" width="${n(s.w)}" height="${n(s.h)}" href="${esc(s.href)}" preserveAspectRatio="none"${s.opacity !== undefined && s.opacity < 1 ? ` opacity="${n(s.opacity)}"` : ''}${s.alt ? ` aria-label="${esc(s.alt)}"` : ''}/>`;
      case 'raw':
 diff --git a/src/editor/i18n/en.ts b/src/editor/i18n/en.ts
-index 8753f0c..c041d7e 100644
+index 8753f0c..f5d1f13 100644
 --- a/src/editor/i18n/en.ts
 +++ b/src/editor/i18n/en.ts
 @@ -3232,6 +3232,9 @@ export const en = {
@@ -394,8 +625,24 @@ index 8753f0c..c041d7e 100644
    'draw.picture': 'Picture',
    'draw.textPrompt': 'Text:',
    'draw.delete': 'Delete',
+@@ -3255,6 +3258,15 @@ export const en = {
+   'draw.snap': 'Snap',
+   'draw.gridShow': 'Show the grid',
+   'draw.snapToGrid': 'Snap to the grid',
++  'draw.paper': 'Paper',
++  'draw.paperTitle': 'Paper behind the drawing, not part of it; the key shows or hides it',
++  'draw.paper.blank': 'Blank',
++  'draw.paper.squares': 'Squares',
++  'draw.paper.ruled': 'Ruled lines',
++  'draw.paper.seyes': 'Seyès',
++  'draw.paper.dots': 'Dot grid',
++  'draw.paper.size': '{name} {mm} mm',
++  'draw.paper.sizeMargin': '{name} {mm} mm, margin',
+   'draw.props': 'Properties',
+   'draw.stroke': 'Line colour',
+   'draw.fill': 'Fill',
 diff --git a/src/editor/i18n/fr.ts b/src/editor/i18n/fr.ts
-index 68f6b9c..890c190 100644
+index 68f6b9c..78605c7 100644
 --- a/src/editor/i18n/fr.ts
 +++ b/src/editor/i18n/fr.ts
 @@ -3234,6 +3234,9 @@ export const fr: Record<MessageKey, string> = {
@@ -408,8 +655,24 @@ index 68f6b9c..890c190 100644
    'draw.picture': 'Image',
    'draw.textPrompt': 'Texte :',
    'draw.delete': 'Supprimer',
+@@ -3257,6 +3260,15 @@ export const fr: Record<MessageKey, string> = {
+   'draw.snap': 'Aimanter',
+   'draw.gridShow': 'Afficher la grille',
+   'draw.snapToGrid': 'Aimanter à la grille',
++  'draw.paper': 'Papier',
++  'draw.paperTitle': 'Papier derrière le dessin, qui n’en fait pas partie ; la touche l’affiche ou le masque',
++  'draw.paper.blank': 'Uni',
++  'draw.paper.squares': 'Petits carreaux',
++  'draw.paper.ruled': 'Lignes',
++  'draw.paper.seyes': 'Seyès (grands carreaux)',
++  'draw.paper.dots': 'Pointillés',
++  'draw.paper.size': '{name} {mm} mm',
++  'draw.paper.sizeMargin': '{name} {mm} mm, marge',
+   'draw.props': 'Propriétés',
+   'draw.stroke': 'Couleur du trait',
+   'draw.fill': 'Remplissage',
 diff --git a/src/editor/i18n/zh.ts b/src/editor/i18n/zh.ts
-index 26e14c2..9e7f0c7 100644
+index 26e14c2..8fbdb3f 100644
 --- a/src/editor/i18n/zh.ts
 +++ b/src/editor/i18n/zh.ts
 @@ -3234,6 +3234,9 @@ export const zh: Record<MessageKey, string> = {
@@ -422,14 +685,183 @@ index 26e14c2..9e7f0c7 100644
    'draw.picture': '图片',
    'draw.textPrompt': '文本：',
    'draw.delete': '删除',
+@@ -3257,6 +3260,15 @@ export const zh: Record<MessageKey, string> = {
+   'draw.snap': '吸附',
+   'draw.gridShow': '显示网格',
+   'draw.snapToGrid': '吸附到网格',
++  'draw.paper': '纸张',
++  'draw.paperTitle': '绘图下方的纸张，不属于绘图；按键可显示或隐藏',
++  'draw.paper.blank': '空白',
++  'draw.paper.squares': '方格',
++  'draw.paper.ruled': '横线',
++  'draw.paper.seyes': 'Seyès 格',
++  'draw.paper.dots': '点阵',
++  'draw.paper.size': '{name} {mm} 毫米',
++  'draw.paper.sizeMargin': '{name} {mm} 毫米，带页边线',
+   'draw.props': '属性',
+   'draw.stroke': '线条颜色',
+   'draw.fill': '填充',
 diff --git a/src/editor/index.ts b/src/editor/index.ts
-index e1632cb..3ccc8a0 100644
+index e1632cb..d25d580 100644
 --- a/src/editor/index.ts
 +++ b/src/editor/index.ts
-@@ -7,3 +7,6 @@ export { emptyDrawing } from './draw/model';
+@@ -5,5 +5,9 @@ export { fromSvg, toSvg, pictureSvg } from './draw/svg';
+ export { fromInkml, toInkml } from './draw/inkml';
+ export { emptyDrawing } from './draw/model';
  export type { Drawing, FreeShape, Shape } from './draw/model';
++export * from '../paper';
  
  export type { EditorStorage } from './app/storage';
 +
 +export { passiveMermaidSvg } from './draw/mermaid';
 +export type { MermaidRenderer, MermaidRenderResult } from './draw/mermaid';
+diff --git a/src/paper.ts b/src/paper.ts
+new file mode 100644
+index 0000000..2906bd5
+--- /dev/null
++++ b/src/paper.ts
+@@ -0,0 +1,144 @@
++/**
++ * Writing paper behind a drawing: blank, squares, ruled lines, Seyès ruling
++ * (French "grands carreaux") or a dot grid.
++ *
++ * The paper is presentation only. It is never part of the ink, of the picture
++ * of a drawing (`pictureSvg`), of its digest or of its exports. Lengths are in
++ * drawing units (CSS pixels, see `mmToDrawingUnits`) and the ruling is
++ * anchored at the drawing origin (0, 0), so it stays in place when the canvas
++ * grows or a preview is cropped.
++ *
++ * This module has no imports so that hosts can render the same paper in their
++ * own previews.
++ */
++export type PaperKind = 'blank' | 'squares' | 'ruled' | 'seyes' | 'dots';
++
++export const PAPER_KINDS: readonly PaperKind[] = ['blank', 'squares', 'ruled', 'seyes', 'dots'];
++
++export interface Paper {
++  kind: PaperKind;
++  /**
++   * Squares and dots: the step of the grid. Ruled: the line height. Seyès: the
++   * main square, crossed by three thin horizontal lines. Drawing units.
++   */
++  spacing?: number;
++  /** X of a vertical margin line, in drawing units. None when absent; ignored on blank paper. */
++  margin?: number;
++}
++
++/** Nominal spacing of each ruled paper, in millimetres. */
++export const PAPER_SPACING_MM: Readonly<Record<Exclude<PaperKind, 'blank'>, number>> = { squares: 5, ruled: 8, seyes: 8, dots: 5 };
++
++/** Margin line of a standard paper, in main squares or lines from the origin. */
++export const PAPER_MARGIN_STEPS = 4;
++
++const UNITS_PER_MM = 96 / 25.4;
++const MIN_SPACING = 2;
++const MAX_SPACING = 1000;
++const MAX_COORDINATE = 100_000;
++
++/** A paper with the usual spacing; `margin` adds a margin line to ruled and Seyès paper. */
++export function standardPaper(kind: PaperKind, options: { spacingMm?: number; margin?: boolean } = {}): Paper {
++  if (kind === 'blank') return { kind };
++  const mm = Number.isFinite(options.spacingMm) && options.spacingMm! > 0 ? options.spacingMm! : PAPER_SPACING_MM[kind];
++  const spacing = Math.round(mm * UNITS_PER_MM * 1000) / 1000;
++  const margin = options.margin && (kind === 'ruled' || kind === 'seyes') ? Math.round(PAPER_MARGIN_STEPS * spacing * 1000) / 1000 : undefined;
++  return margin === undefined ? { kind, spacing } : { kind, spacing, margin };
++}
++
++/** The usual choice of papers, as an editor offers it when the host gives none. */
++export function standardPapers(options: { margin?: boolean } = {}): Paper[] {
++  return PAPER_KINDS.map((kind) => standardPaper(kind, { margin: options.margin ?? true }));
++}
++
++/**
++ * A valid copy of a paper read from a file or a host, with only the known
++ * fields; undefined when it is not a paper. An invalid spacing falls back to
++ * the usual one and an invalid margin is dropped.
++ */
++export function normalizePaper(value: unknown): Paper | undefined {
++  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
++  const { kind, spacing, margin } = value as Record<string, unknown>;
++  if (typeof kind !== 'string' || !(PAPER_KINDS as readonly string[]).includes(kind)) return undefined;
++  const paper: Paper = { kind: kind as PaperKind };
++  if (kind === 'blank') return paper;
++  paper.spacing = typeof spacing === 'number' && Number.isFinite(spacing) && spacing >= MIN_SPACING && spacing <= MAX_SPACING
++    ? spacing
++    : standardPaper(paper.kind).spacing!;
++  if (typeof margin === 'number' && Number.isFinite(margin) && Math.abs(margin) <= MAX_COORDINATE) paper.margin = margin;
++  return paper;
++}
++
++/** Whether two papers look the same. */
++export function samePaper(a: Paper | undefined, b: Paper | undefined): boolean {
++  const x = normalizePaper(a), y = normalizePaper(b);
++  if (!x || !y) return !x && !y;
++  return x.kind === y.kind && x.spacing === y.spacing && x.margin === y.margin;
++}
++
++/** The nominal spacing of a paper in millimetres, rounded to a tenth; undefined for blank paper. */
++export function paperSpacingMm(paper: Paper): number | undefined {
++  const p = normalizePaper(paper);
++  return p?.spacing === undefined ? undefined : Math.round((p.spacing / UNITS_PER_MM) * 10) / 10;
++}
++
++/** Light paper colours, as in a school notebook. Hosts may restyle the classes below. */
++export const PAPER_COLOURS = {
++  squares: '#c8d0da',
++  ruled: '#a9bedb',
++  seyesMinor: '#c5d2ec',
++  seyesMajor: '#8f9bd3',
++  dot: '#98a4b3',
++  margin: '#e0848c',
++} as const;
++
++const n = (v: number): string => String(Math.round(v * 1000) / 1000);
++
++export interface PaperBox { x: number; y: number; width: number; height: number }
++
++/**
++ * SVG markup of a paper over a box of the drawing, to put inside an `svg`
++ * element whose user space is the drawing's: a group (class `ic-paper`) with
++ * a pattern, a rectangle filled with it and the margin line. It draws lines
++ * only, no background. The lines have the classes `ic-paper-line`,
++ * `ic-paper-major`, `ic-paper-dot` and `ic-paper-margin`. Empty for blank or
++ * invalid paper. `id` names the pattern; give each paper of a document its own.
++ */
++export function paperSvg(paper: Paper | undefined, box: PaperBox, options: { id?: string } = {}): string {
++  const p = normalizePaper(paper);
++  if (!p || p.kind === 'blank' || ![box.x, box.y, box.width, box.height].every(Number.isFinite) || box.width <= 0 || box.height <= 0) return '';
++  const id = options.id && /^[A-Za-z][\w-]*$/.test(options.id) ? options.id : 'ic-paper';
++  const s = p.spacing!;
++  const line = (d: string, colour: string, width: number, cls: string): string =>
++    `<path class="${cls}" d="${d}" fill="none" stroke="${colour}" stroke-width="${n(width)}"/>`;
++  let tile: string;
++  switch (p.kind) {
++    case 'squares':
++      // The editor's original grid, unchanged.
++      tile = line(`M${n(s)} 0H0V${n(s)}`, PAPER_COLOURS.squares, 0.5, 'ic-paper-line');
++      break;
++    case 'ruled':
++      // A line at both edges of the tile, so that the stroke is not halved by the tile.
++      tile = line(`M0 0H${n(s)}M0 ${n(s)}H${n(s)}`, PAPER_COLOURS.ruled, 0.6, 'ic-paper-line');
++      break;
++    case 'seyes': {
++      const q = s / 4;
++      tile = line(`M0 ${n(q)}H${n(s)}M0 ${n(2 * q)}H${n(s)}M0 ${n(3 * q)}H${n(s)}`, PAPER_COLOURS.seyesMinor, 0.4, 'ic-paper-line') +
++        line(`M0 0H${n(s)}M0 ${n(s)}H${n(s)}M0 0V${n(s)}M${n(s)} 0V${n(s)}`, PAPER_COLOURS.seyesMajor, 0.6, 'ic-paper-major');
++      break;
++    }
++    case 'dots': {
++      const r = n(Math.min(1.2, Math.max(0.6, s / 20)));
++      const corners: [number, number][] = [[0, 0], [s, 0], [0, s], [s, s]];
++      tile = corners.map(([x, y]) => `<circle class="ic-paper-dot" cx="${n(x)}" cy="${n(y)}" r="${r}" fill="${PAPER_COLOURS.dot}"/>`).join('');
++      break;
++    }
++  }
++  const { x, y, width, height } = box;
++  const margin = p.margin !== undefined && p.margin >= x && p.margin <= x + width
++    ? line(`M${n(p.margin)} ${n(y)}V${n(y + height)}`, PAPER_COLOURS.margin, 0.8, 'ic-paper-margin')
++    : '';
++  return `<g class="ic-paper" data-paper="${p.kind}" pointer-events="none">` +
++    `<defs><pattern id="${id}" x="0" y="0" width="${n(s)}" height="${n(s)}" patternUnits="userSpaceOnUse">${tile}</pattern></defs>` +
++    `<rect x="${n(x)}" y="${n(y)}" width="${n(width)}" height="${n(height)}" fill="url(#${id})"/>${margin}</g>`;
++}

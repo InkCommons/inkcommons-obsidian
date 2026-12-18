@@ -1,6 +1,6 @@
 import { PluginSettingTab, type App, type Plugin, type SettingDefinition, type SettingDefinitionItem } from 'obsidian';
 import { typingOptions, type TypingOptions } from './cursive/typing.js';
-import { RECOGNITION_LANGUAGES, RECOGNITION_MARK_ORDERS, RECOGNITION_OUTPUTS, type FlattenMode, type FolderMode, type InkSettings } from './storage';
+import { isPaperKind, PAPER_SPACING_RANGE, RECOGNITION_LANGUAGES, RECOGNITION_MARK_ORDERS, RECOGNITION_OUTPUTS, type FlattenMode, type FolderMode, type InkSettings } from './storage';
 
 /** The part of the plugin the settings tab reads and writes. */
 export interface SettingsOwner {
@@ -23,7 +23,7 @@ type Mark = typeof marks[number][0];
 
 const typingFlags = ['enabled', 'links', 'animate', 'pen', 'left'] as const;
 type TypingFlag = typeof typingFlags[number];
-const drawingFlags = ['showFilename', 'cropPreview', 'gridVisible'] as const;
+const drawingFlags = ['showFilename', 'cropPreview', 'paperMargin', 'paperInPreview'] as const;
 type DrawingFlag = typeof drawingFlags[number];
 
 const isOneOf = <T extends string>(values: readonly T[], value: unknown): value is T => (values as readonly unknown[]).includes(value);
@@ -53,8 +53,12 @@ export class InkSettingsTab extends PluginSettingTab {
         { name: 'Show sketch filenames', desc: 'Display standalone filename links above their drawing. Links with custom text or surrounding text stay visible.', control: { type: 'toggle', key: 'showFilename' } },
         { name: 'Crop ink previews', desc: 'Fit handwritten ink in notes to its strokes. This does not change the stored drawing.', control: { type: 'toggle', key: 'cropPreview' } },
         { name: 'Preview margin', desc: 'Space around cropped ink, in drawing units (0–200).', control: { type: 'number', key: 'cropPadding', min: 0, max: 200, step: 1, validate: rangeError(0, 200) } },
-        { name: 'Show drawing grid', desc: 'Display the grid when opening the drawing editor.', control: { type: 'toggle', key: 'gridVisible' } },
-        { name: 'Grid spacing (mm)', desc: 'Default 5 mm, using 96 CSS pixels per inch. Physical screen size varies.', control: { type: 'number', key: 'gridStepMm', min: 1, max: 100, step: 0.5, validate: rangeError(1, 100) } },
+        { name: 'Paper', desc: 'Default paper behind drawings. Choose another paper for one sketch from the paper menu of the drawing editor. The paper is never saved in the ink.', control: { type: 'dropdown', key: 'paper', options: { blank: 'Blank', squares: 'Squares', ruled: 'Ruled lines', seyes: 'Seyès (French ruling)', dots: 'Dot grid' } } },
+        { name: 'Show paper in notes', desc: 'Display the paper behind sketches in reading view and Live Preview, not only in the editor.', control: { type: 'toggle', key: 'paperInPreview' } },
+        { name: 'Square and dot spacing (mm)', desc: 'Squares and dot grid. Default 5 mm, using 96 CSS pixels per inch. Physical screen size varies. Also the snap step.', control: { type: 'number', key: 'gridStepMm', min: 1, max: 100, step: 0.5, validate: rangeError(...PAPER_SPACING_RANGE.gridStepMm) } },
+        { name: 'Ruled line spacing (mm)', desc: 'Distance between ruled lines. Default 8 mm.', control: { type: 'number', key: 'ruledStepMm', min: 2, max: 50, step: 0.5, validate: rangeError(...PAPER_SPACING_RANGE.ruledStepMm) } },
+        { name: 'Seyès square size (mm)', desc: 'Main squares crossed by three thin lines. Default 8 mm, so the thin lines are 2 mm apart.', control: { type: 'number', key: 'seyesStepMm', min: 2, max: 50, step: 0.5, validate: rangeError(...PAPER_SPACING_RANGE.seyesStepMm) } },
+        { name: 'Margin line', desc: 'Draw a vertical margin line on ruled and Seyès paper, four lines or squares from the left of the canvas.', control: { type: 'toggle', key: 'paperMargin' } },
         { name: 'Flatten timing', desc: 'Choose whether to ask, save an untimed copy, or replace the original sketch.', control: { type: 'dropdown', key: 'flattenMode', options: { ask: 'Ask each time', copy: 'Create a copy', overwrite: 'Replace original' } } },
         { name: 'Sketch storage', desc: 'Choose where new InkML files are saved. Existing sketches stay where they are.', control: { type: 'dropdown', key: 'folderMode', options: { obsidian: 'Obsidian attachment location', fixed: 'Specific vault folder', relative: 'Folder relative to the note' } } },
         { name: 'Vault folder', desc: 'Path from the vault root. Leave empty for the vault root.', visible: () => folderMode() === 'fixed', control: { type: 'text', key: 'fixedFolder', placeholder: 'InkCommons' } },
@@ -101,7 +105,8 @@ export class InkSettingsTab extends PluginSettingTab {
     if (key === 'showFilename' && typeof value === 'boolean') owner.setShowFilename(value);
     else if (isOneOf<DrawingFlag>(drawingFlags, key) && typeof value === 'boolean') settings[key] = value;
     else if (key === 'cropPadding' && inRange(value, 0, 200)) settings.cropPadding = value;
-    else if (key === 'gridStepMm' && inRange(value, 1, 100)) settings.gridStepMm = value;
+    else if ((key === 'gridStepMm' || key === 'ruledStepMm' || key === 'seyesStepMm') && inRange(value, PAPER_SPACING_RANGE[key][0], PAPER_SPACING_RANGE[key][1])) settings[key] = value;
+    else if (key === 'paper' && isPaperKind(value)) settings.paper = value;
     else if (key === 'flattenMode' && isOneOf<FlattenMode>(['ask', 'copy', 'overwrite'], value)) settings.flattenMode = value;
     else if (key === 'folderMode' && isOneOf<FolderMode>(['obsidian', 'fixed', 'relative'], value)) settings.folderMode = value;
     else if ((key === 'fixedFolder' || key === 'relativeFolder') && typeof value === 'string') settings[key] = value;

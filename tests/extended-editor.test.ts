@@ -23,3 +23,14 @@ it('passes the optional Mermaid capability through to the shared editor', async 
   expect(vi.mocked(editDrawing).mock.calls.at(-1)?.[2]?.renderMermaid).toBe(renderer);
   expect(document.querySelector('.inkcommons-editor-host')).toBeNull();
 });
+
+it('passes the paper, its choices and the host callback to the shared editor', async () => {
+  const { openExtendedEditor } = await import('../src/extended-editor');
+  const { editDrawing } = await import('@inkcommons/core/editor/host');
+  const onPaperChange = vi.fn();
+  const paper = { kind: 'seyes' as const, spacing: 30.236 }, papers = [{ kind: 'blank' as const }, paper];
+  await openExtendedEditor(toInkml(emptyDrawing(1200, 800)), undefined, { gridSpacing: 18.9, paper, papers, onPaperChange });
+  const options = vi.mocked(editDrawing).mock.calls.at(-1)?.[2];
+  expect(options).toMatchObject({ gridSpacing: 18.9, paper, papers, onPaperChange });
+  expect(options).not.toHaveProperty('gridVisible');
+});

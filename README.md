@@ -98,14 +98,24 @@ Node.js 22 or later is required. Run `npm ci`, `npm test`, and `npm run build`. 
 
 Use **Flatten timing** in the sketch menu to remove recorded timing. In **Settings → InkCommons**, choose to ask each time, create a copy, or replace the original. Copy mode inserts a second block and keeps the original; if the note changes, the copy is kept as an unlinked file and its location is reported.
 
-## Canvas and grid
+## Canvas
 
 In **Settings → InkCommons**, enable **Crop ink previews** to fit an InkML preview around its strokes and set the **Preview margin**. Cropping affects only the preview: drawing coordinates and files stay unchanged. Disable it to display the original canvas. Composite SVG drawings retain their existing frame.
 
 
 The drawing editor grows the canvas when you draw near an edge or pan beyond it with the hand tool. Ink coordinates are preserved in all directions, within a practical limit of ±100,000 drawing units. Empty space outside the ink is recomputed when an InkML sketch is reopened.
 
-In **Settings → InkCommons**, choose whether the editor grid is shown and set its spacing in millimetres. The default 5 mm uses the CSS reference of 96 pixels per inch; it is not a calibrated physical measurement on every screen. Select the highlighter in the drawing toolbar, choose a color, and adjust its opacity with the slider.
+Select the highlighter in the drawing toolbar, choose a color, and adjust its opacity with the slider.
+
+## Paper
+
+Sketches can be drawn on blank paper, squares (5 mm by default), ruled lines, Seyès ruling (French "grands carreaux": 8 mm squares crossed by three thin lines every 2 mm, with a margin line) or a dot grid.
+
+- In **Settings → InkCommons → Paper**, choose the default paper. Set the spacing of squares and dots, ruled lines and Seyès squares in millimetres, and whether ruled and Seyès paper have a margin line. Millimetres use the CSS reference of 96 pixels per inch; they are not calibrated physical measurements on every screen. The squares spacing is also the snap step.
+- In the drawing editor, use the paper menu of the toolbar to choose the paper of the current sketch. Press G to show or hide the paper. The paper of an SVG drawing is saved in the drawing's metadata. InkML files keep only the ink: InkCommons remembers the paper chosen for an InkML file in its plugin data, follows renames and forgets deleted files. Choosing the default paper again makes the sketch follow the default.
+- Turn on **Show paper in notes** to display the paper behind sketches in reading view and Live Preview. The paper is a separate layer under the ink and is never saved into the ink or the exported pictures. Previews keep a light paper in dark themes, as the editor does.
+
+Upgrading from 0.7 keeps your grid as the 5 mm squares default (or blank paper if you had hidden the grid). **Show paper in notes** starts off after an upgrade, so notes look as before, and on for new installations.
 
 ## Cursive typing
 

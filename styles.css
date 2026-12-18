@@ -3,7 +3,11 @@
 .inkcommons-surface { display: block; width: 100%; max-height: 65vh; aspect-ratio: 3 / 2; background: white; border: 1px solid var(--background-modifier-border); touch-action: none; cursor: crosshair; }
 .inkcommons-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25em 0.5em; }
 .inkcommons-picture { flex: 0 0 100%; }
-.inkcommons-picture > svg, .inkcommons-preview > img { display: block; width: auto; height: auto; max-width: 100%; max-height: 600px; background: white; }
+.inkcommons-picture > svg, .inkcommons-picture > img, .inkcommons-preview > img { display: block; width: auto; height: auto; max-width: 100%; max-height: 600px; background: white; }
+/* Paper under a preview: a separate layer, the ink picture unchanged on top. Light paper in every theme, as in the editor. */
+.inkcommons-papered { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; align-items: start; }
+.inkcommons-papered > * { grid-area: 1 / 1; }
+.inkcommons-picture.inkcommons-papered > :not(.inkcommons-paper) { background: transparent; }
 .inkcommons-preview > img { flex: 0 1 auto; }
 .inkcommons-replay { display: flex; flex: 1 1 14em; align-items: center; gap: 0.35em; min-width: 0; }
 .inkcommons-replay input[type='range'] { flex: 1 1 8em; min-width: 4em; }
