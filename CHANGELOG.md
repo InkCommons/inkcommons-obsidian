@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-18
+
 - Choose the paper behind sketches: blank, squares, ruled lines, Seyès ruling with an optional margin line, or a dot grid, with spacing in millimetres. The grid setting becomes the default paper: 5 mm squares, or blank paper if the grid was hidden.
 - Choose the paper of a sketch from the drawing editor's paper menu. SVG drawings store it in their metadata; the paper chosen for an InkML file is remembered in the plugin data.
 - Show the paper behind sketches in reading view and Live Preview (**Show paper in notes**). It is on for new installations and off after an upgrade. The paper never changes the ink or exported pictures.
