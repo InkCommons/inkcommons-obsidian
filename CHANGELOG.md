@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Recognise handwriting with the M2.8 research preview model (Hugging Face revision `m2.8-preview`, `9bb76c0`). It reads ink with pen lifts inside words, letters written separately and mouse-like strokes much better in synthetic tests. Real handwriting is still read imperfectly: check the text before using it. Only the weights change (1.0 MB, new pinned SHA-256 digest); the alphabet and the French, English and maths language models already downloaded for `m2.7g-preview` or `m2.7b-preview` are reused without downloading them again.
+
 ## [0.8.0] - 2026-12-18
 
 - Choose the paper behind sketches: blank, squares, ruled lines, Seyès ruling with an optional margin line, or a dot grid, with spacing in millimetres. The grid setting becomes the default paper: 5 mm squares, or blank paper if the grid was hidden.
