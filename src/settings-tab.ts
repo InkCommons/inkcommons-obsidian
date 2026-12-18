@@ -68,6 +68,7 @@ export class InkSettingsTab extends PluginSettingTab {
         { name: 'Recognition language', desc: 'Language model used to copy recognised text. Each language downloads its own file on first use.', control: { type: 'dropdown', key: 'recognitionLanguage', options: { fr: 'French', en: 'English' } } },
         { name: 'Recognised output', desc: 'What the recogniser may read. Automatic reads text, numbers and symbols. Number, alphanumeric and inline maths read characters without the language model.', control: { type: 'dropdown', key: 'recognitionOutput', options: { auto: 'Automatic', text: 'Text', number: 'Number', alphanumeric: 'Alphanumeric', 'inline-math': 'Inline maths' } } },
         { name: 'Delayed marks', desc: 'How to read dots, accents and bars written after the rest of the word. By default they are moved after their letter.', control: { type: 'dropdown', key: 'recognitionMarkOrder', options: { strokes: 'Move after their letter', off: 'Keep the writing order', split: 'Split connected letters (experimental)' } } },
+        { name: 'Recognition debug view', desc: 'Add Debug recognition to the sketch menu. It shows how each line was read: line and letter boxes, delayed marks, candidates with their scores and the network frames. For troubleshooting; off by default.', control: { type: 'toggle', key: 'recognitionDebug' } },
       ] },
     ];
   }
@@ -113,6 +114,7 @@ export class InkSettingsTab extends PluginSettingTab {
     else if (key === 'recognitionLanguage' && isOneOf(RECOGNITION_LANGUAGES, value)) settings.recognitionLanguage = value;
     else if (key === 'recognitionOutput' && isOneOf(RECOGNITION_OUTPUTS, value)) settings.recognitionOutput = value;
     else if (key === 'recognitionMarkOrder' && isOneOf(RECOGNITION_MARK_ORDERS, value)) settings.recognitionMarkOrder = value;
+    else if (key === 'recognitionDebug' && typeof value === 'boolean') settings.recognitionDebug = value;
     else return;
     await owner.persistSettings();
   }

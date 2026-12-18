@@ -79,6 +79,8 @@ In **Settings → InkCommons → Handwriting recognition**, choose:
 - the **Recognised output**: Automatic (the default), Text, Number, Alphanumeric or Inline maths. Number, Alphanumeric and Inline maths read characters without the dictionary or language model;
 - how to read **Delayed marks**, the dots, accents and bars written after a word. By default they are moved after their letter, as on the InkCommons website.
 
+Turn on **Recognition debug view** (off by default) to add **Debug recognition** to the sketch menu and the context menu of InkML sketches. It reads the sketch with the same settings and shows how each line was read, without copying anything: a dashed box per line and a coloured box per letter over the ink, accents, dots and bars written late with an arrow to the letter they were read with, the network frames of each line, and the best readings with their score terms (optical, language model, word and letter bonuses). Point at a letter or a frame, or use the frame slider, to highlight its ink. The view is meant for troubleshooting and for understanding the recogniser.
+
 The recogniser is a research preview: check the text before using it.
 
 ### Network use

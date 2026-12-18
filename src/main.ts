@@ -21,9 +21,10 @@ import { replaceInlineInkml } from './inline-ink';
 import { createInkLivePreview, type LiveInkReference } from './live-preview';
 import { removeLinkAt } from './link-removal';
 import { InkSettingsTab } from './settings-tab';
-import { inkmlStrokes } from './recognition/lines';
+import { RecognitionDebugModal } from './recognition/debug-modal';
+import { inkmlStrokes, type InkStroke } from './recognition/lines';
 import { formatBytes, loadModelFiles, missingModelFiles, MODEL_REPOSITORY, MODEL_REVISION, modelFolder, type ModelFile, type ModelIo } from './recognition/model';
-import { describeLines, truncate } from './recognition/recognise';
+import { describeLines, truncate, type RecognitionSettings } from './recognition/recognise';
 import { RecognitionWorker } from './recognition/runtime';
 import { sketchAtCursor } from './recognition/cursor';
 
@@ -357,11 +358,13 @@ export default class InkCommonsPlugin extends Plugin {
         const remove = (): void => { void removeSketch(true); };
         const flatten = (): void => { void createUntimedCopy(); };
         const copyText = (): void => { void this.copyRecognisedText(file.extension === 'inkml' ? { xml } : { svg: true }); };
+        const debugText = (): void => { void this.debugRecognition({ xml }); };
         const makeMenu = (): Menu => {
           const menu = new Menu();
           menu.addItem(item => item.setTitle('Edit drawing').setIcon('pencil').onClick(advanced));
           if (file.extension === 'inkml') menu.addItem(item => item.setTitle('Simple ink editor').setIcon('pen-line').onClick(edit));
           menu.addItem(item => item.setTitle('Copy recognised text').setIcon('clipboard-copy').onClick(copyText));
+          if (file.extension === 'inkml' && this.settings.recognitionDebug) menu.addItem(item => item.setTitle('Debug recognition').setIcon('bug').onClick(debugText));
           menu.addItem(item => item.setTitle('Flatten timing').setIcon('copy').onClick(flatten));
           menu.addItem(item => item.setTitle('Remove from note').setIcon('unlink').onClick(unlink));
           menu.addItem(item => item.setTitle('Remove from note and delete file').setIcon('trash').onClick(remove));
@@ -528,7 +531,8 @@ export default class InkCommonsPlugin extends Plugin {
       }
       if (!canonical) box.createEl('p', { text: 'Preview only: this InkML contains data that cannot safely be rewritten.', cls: 'inkcommons-warning' });
       const copyText = drawing.shapes.length ? () => { void this.copyRecognisedText({ xml: source }); } : null;
-      if (remove) this.addStandardActions(box, canonical ? () => { void edit(); } : null, deleteFile => { void remove(deleteFile, source); }, copyText, true);
+      const debugText = drawing.shapes.length ? () => { void this.debugRecognition({ xml: source }); } : null;
+      if (remove) this.addStandardActions(box, canonical ? () => { void edit(); } : null, deleteFile => { void remove(deleteFile, source); }, copyText, true, debugText);
       else {
         const icon = (label: string, name: string, action: () => void): void => {
           const button = box.createEl('button', { cls: 'clickable-icon inkcommons-icon-button', attr: { 'aria-label': label, title: label } });
@@ -649,11 +653,12 @@ export default class InkCommonsPlugin extends Plugin {
     const frame = box.createDiv('inkcommons-picture');
     addPaperLayer(frame, image, paper, stored.box);
   }
-  private addStandardActions(box: HTMLElement, edit: (() => void) | null, remove: (deleteFile: boolean) => void, copyText: (() => void) | null = null, copyButton = false): void {
+  private addStandardActions(box: HTMLElement, edit: (() => void) | null, remove: (deleteFile: boolean) => void, copyText: (() => void) | null = null, copyButton = false, debugText: (() => void) | null = null): void {
     const makeMenu = (): Menu => {
       const menu = new Menu();
       if (edit) menu.addItem(item => item.setTitle('Edit drawing').setIcon('pencil').onClick(edit));
       if (copyText) menu.addItem(item => item.setTitle('Copy recognised text').setIcon('clipboard-copy').onClick(copyText));
+      if (debugText && this.settings.recognitionDebug) menu.addItem(item => item.setTitle('Debug recognition').setIcon('bug').onClick(debugText));
       menu.addItem(item => item.setTitle('Remove from note').setIcon('unlink').onClick(() => remove(false)));
       menu.addItem(item => item.setTitle('Remove from note and delete file').setIcon('trash').onClick(() => remove(true)));
       return menu;
@@ -676,6 +681,31 @@ export default class InkCommonsPlugin extends Plugin {
   }
   /** Recognises the sketch line by line and copies the text. The clipboard is never changed to empty text. */
   async copyRecognisedText(source: RecognitionSource): Promise<void> {
+    await this.withRecognizer(source, 'recognition failed. The clipboard was not changed.', async (strokes, settings, progress) => {
+      const reading = await this.recognition.read(strokes, settings);
+      progress(null);
+      if (!reading.text) { new Notice('No text was recognised in this sketch. The clipboard was not changed.', 10000); return; }
+      await navigator.clipboard.writeText(reading.text);
+      const notes = [
+        reading.uncertain.length ? `Low confidence on ${describeLines(reading.uncertain)}: check the text before using it.` : '',
+        reading.unread.length ? `Nothing was recognised on ${describeLines(reading.unread)}, which ${reading.unread.length > 1 ? 'were' : 'was'} left out.` : '',
+      ].filter(Boolean);
+      new Notice([`Copied recognised text: “${truncate(reading.text)}”`, ...notes].join('\n'), notes.length ? 15000 : 6000);
+    });
+  }
+  /** Recognises the sketch line by line with the recogniser's debug output and shows it. Nothing is copied. */
+  async debugRecognition(source: RecognitionSource): Promise<void> {
+    await this.withRecognizer(source, 'recognition debug failed.', async (strokes, settings, progress) => {
+      const lines = await this.recognition.debug(strokes, settings);
+      progress(null);
+      new RecognitionDebugModal(this.app, strokes, lines, settings).open();
+    });
+  }
+  /**
+   * Reads the strokes of a sketch, loads the recogniser (asking before any download) and runs
+   * `use` with the current settings. One recognition runs at a time; errors become notices.
+   */
+  private async withRecognizer(source: RecognitionSource, failure: string, use: (strokes: InkStroke[], settings: RecognitionSettings, progress: (text: string | null) => void) => Promise<void>): Promise<void> {
     if ('svg' in source) { new Notice('This drawing is an SVG picture without pen strokes. Only InkML sketches can be recognised.', 8000); return; }
     if (this.recognising) { new Notice('Recognition is already running.'); return; }
     let strokes;
@@ -688,17 +718,9 @@ export default class InkCommonsPlugin extends Plugin {
       const language = this.settings.recognitionLanguage;
       if (!await this.prepareRecognizer(language, text => progress.show(text))) return;
       progress.show('Recognising handwriting…');
-      const reading = await this.recognition.read(strokes, { language, outputType: this.settings.recognitionOutput, markOrder: this.settings.recognitionMarkOrder });
-      progress.show(null);
-      if (!reading.text) { new Notice('No text was recognised in this sketch. The clipboard was not changed.', 10000); return; }
-      await navigator.clipboard.writeText(reading.text);
-      const notes = [
-        reading.uncertain.length ? `Low confidence on ${describeLines(reading.uncertain)}: check the text before using it.` : '',
-        reading.unread.length ? `Nothing was recognised on ${describeLines(reading.unread)}, which ${reading.unread.length > 1 ? 'were' : 'was'} left out.` : '',
-      ].filter(Boolean);
-      new Notice([`Copied recognised text: “${truncate(reading.text)}”`, ...notes].join('\n'), notes.length ? 15000 : 6000);
+      await use(strokes, { language, outputType: this.settings.recognitionOutput, markOrder: this.settings.recognitionMarkOrder }, text => progress.show(text));
     } catch (error) {
-      new Notice(`InkCommons: recognition failed. The clipboard was not changed. ${error instanceof Error ? error.message : String(error)}`, 12000);
+      new Notice(`InkCommons: ${failure} ${error instanceof Error ? error.message : String(error)}`, 12000);
     } finally { progress.show(null); this.recognising = false; }
   }
   /** Loads the recogniser for a language, asking before any download. Returns false when the user declines. */

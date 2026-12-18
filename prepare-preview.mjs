@@ -41,7 +41,7 @@ writeFileSync('vendor/mermaid/renderer.html.gz.b64', gzipSync(page, { level: 9 }
 // Ship the vendored recogniser compressed as well. vendor/recognition/rebuild.sh records the
 // revision and digests in build.txt; the plugin inflates and compiles the module on first use.
 const recognizer = readFileSync('vendor/recognition/recognizer.wasm');
-if (createHash('sha256').update(recognizer).digest('hex') !== '5f4827df38c991d2468591a96969f3efbd6ffec99a2b3f84a2395a556c53057c')
+if (createHash('sha256').update(recognizer).digest('hex') !== '2315d9bfb3546cf7a84652d3f5f920298338b0b9b7de79e3a278f700a5d6b6d0')
   throw new Error('Unexpected recogniser bytes. Rebuild them with vendor/recognition/rebuild.sh and update the digest.');
 writeFileSync('vendor/recognition/recognizer.wasm.gz.b64', gzipSync(recognizer, { level: 9 }).toString('base64'));
 

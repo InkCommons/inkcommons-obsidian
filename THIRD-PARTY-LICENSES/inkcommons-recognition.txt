@@ -1,5 +1,5 @@
 InkCommons Recognition · recognizer.mjs and recognizer.wasm
-https://github.com/InkCommons/inkcommons-recognition/tree/0e77e06026b82905954c11f26b4e37d2a4584fe0
+https://github.com/InkCommons/inkcommons-recognition/tree/d6c7f0dc6db813217796a7ddb1971875d5cd9dff
 
 MIT License
 
