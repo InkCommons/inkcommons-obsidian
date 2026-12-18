@@ -6,7 +6,7 @@ import type { LineDebug, Reading, RecognitionSettings } from './recognise';
 import type { ModelBytes, WorkerReply, WorkerRequest } from './worker-protocol';
 
 /** Digest of vendor/recognition/recognizer.wasm, as recorded in vendor/recognition/build.txt. */
-export const WASM_SHA256 = '2315d9bfb3546cf7a84652d3f5f920298338b0b9b7de79e3a278f700a5d6b6d0';
+export const WASM_SHA256 = 'cb127192a43a5f623c96db281dc6de3b9863571151d1f7953ee0936777cad611';
 
 /** Inflates base64-encoded gzip bytes. */
 export async function inflateBytes(packed: string): Promise<Uint8Array> {
@@ -46,7 +46,9 @@ export class RecognitionWorker {
   async load(key: string, files: ModelBytes): Promise<void> {
     this.loaded = null;
     const wasm = await recognizerWasm();
-    await this.send({ type: 'load', wasm, files }, [wasm.buffer, files.weights.buffer, files.alphabet.buffer, files.lm.buffer]);
+    const buffers: Transferable[] = [wasm.buffer, files.weights.buffer, files.alphabet.buffer, files.lm.buffer];
+    if (files.mathLm) buffers.push(files.mathLm.buffer);
+    await this.send({ type: 'load', wasm, files }, buffers);
     this.loaded = key;
   }
 
