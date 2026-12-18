@@ -5,13 +5,15 @@ import { emptyDrawing, newId, type Drawing, type FreeShape } from '@inkcommons/c
 import { parseOwned, serialize } from './sketch';
 import { ReplayControls } from './replay-controls';
 import { removeSketchBlock } from './empty-sketch';
-import { DEFAULT_SETTINGS, resolveSketchFolder, type InkSettings } from './storage';
+import { DEFAULT_SETTINGS, choosePaper, deletePaperPaths, filePaperKind, migratePaperSettings, renamePaperPaths, resolveSketchFolder, settingsPaper, settingsPapers, type InkSettings } from './storage';
+import { addPaperLayer } from './paper-layer';
+import type { Paper, PaperBox, PaperKind } from './paper';
 import { createSketchActions } from './sketch-actions';
 import { flattenTiming, insertSketchCopy, replaceSketchPath } from './flatten';
-import { openExtendedEditor, drawingFormat, drawingSvg, drawingStatus, flattenComposite } from './extended-editor';
+import { openExtendedEditor, drawingFormat, drawingSvg, drawingStatus, flattenComposite, compositePaper, type EditorPaper } from './extended-editor';
 import { renderMermaid } from './mermaid-renderer';
 import { toInkml, fromInkml, mmToDrawingUnits } from '@inkcommons/core';
-import { surface, render } from './surface';
+import { surface, render, previewBounds } from './surface';
 import { prepareNewDrawing } from './new-drawing';
 import { requireSafeSvg } from './safe-svg';
 import type { EditorStorage } from '@inkcommons/core/editor/host';
@@ -182,16 +184,16 @@ export default class InkCommonsPlugin extends Plugin {
     const saved = loaded && typeof loaded === 'object' && !Array.isArray(loaded) ? loaded as Partial<InkSettings> : {};
     const stored = saved.editorData && typeof saved.editorData === 'object' && !Array.isArray(saved.editorData) ? saved.editorData : {};
     const editorData = Object.fromEntries(Object.entries(stored).filter(([key, value]) => key !== '__proto__' && typeof value === 'string'));
-    this.settings = { ...DEFAULT_SETTINGS, ...saved, editorData, typing: typingOptions(saved.typing) };
+    this.settings = { ...DEFAULT_SETTINGS, ...saved, editorData, typing: typingOptions(saved.typing), ...migratePaperSettings(saved) };
+    // Replaced by the paper settings (0.7 grid switch).
+    delete (this.settings as Partial<Record<'gridVisible', unknown>>).gridVisible;
     if (typeof this.settings.fixedFolder !== 'string') this.settings.fixedFolder = DEFAULT_SETTINGS.fixedFolder;
     if (typeof this.settings.relativeFolder !== 'string') this.settings.relativeFolder = DEFAULT_SETTINGS.relativeFolder;
     if (!['obsidian', 'fixed', 'relative'].includes(this.settings.folderMode)) this.settings.folderMode = 'obsidian';
     if (!['ask', 'copy', 'overwrite'].includes(this.settings.flattenMode)) this.settings.flattenMode = 'ask';
-    if (typeof this.settings.gridVisible !== 'boolean') this.settings.gridVisible = true;
     if (typeof this.settings.showFilename !== 'boolean') this.settings.showFilename = false;
     if (typeof this.settings.cropPreview !== 'boolean') this.settings.cropPreview = true;
     if (!Number.isFinite(this.settings.cropPadding) || this.settings.cropPadding < 0 || this.settings.cropPadding > 200) this.settings.cropPadding = 20;
-    if (!Number.isFinite(this.settings.gridStepMm) || this.settings.gridStepMm < 1 || this.settings.gridStepMm > 100) this.settings.gridStepMm = 5;
     const live = createInkLivePreview(this.app, (box, file, notePath, reference) => {
       let disposed = false;
       const component = new Component(); component.load();
@@ -207,7 +209,7 @@ export default class InkCommonsPlugin extends Plugin {
               if (disposed || current !== original) throw new Error('The sketch changed or the preview closed.');
               return updated;
             });
-          }, (deleteFile, original) => this.removeAttachment(file, original, deleteFile, () => this.prepareLiveRemoval(reference, notePath)));
+          }, (deleteFile, original) => this.removeAttachment(file, original, deleteFile, () => this.prepareLiveRemoval(reference, notePath)), file.path);
         } catch (error) { if (!disposed) box.textContent = `InkCommons: ${error instanceof Error ? error.message : String(error)}`; }
       })();
       return () => { disposed = true; component.unload(); };
@@ -219,6 +221,9 @@ export default class InkCommonsPlugin extends Plugin {
       callback: () => this.setTyping({ enabled: !this.settings.typing.enabled }) });
     if (this.app.metadataCache?.on) this.registerEvent(this.app.metadataCache.on('changed', () => live.refresh()));
     if (this.app.vault?.on) this.registerEvent(this.app.vault.on('modify', () => live.refresh()));
+    // Papers chosen for InkML files follow renamed and deleted files.
+    if (this.app.vault?.on) this.registerEvent(this.app.vault.on('rename', (file, oldPath) => this.updatePaperPaths(renamePaperPaths(this.settings.paperByFile, oldPath, file.path))));
+    if (this.app.vault?.on) this.registerEvent(this.app.vault.on('delete', file => this.updatePaperPaths(deletePaperPaths(this.settings.paperByFile, file.path))));
     this.addSettingTab(new InkSettingsTab(this.app, this));
     this.addCommand({ id: 'new-sketch', name: 'Create handwritten sketch', editorCallback: (editor, view) => {
       if (view instanceof MarkdownView) void this.createSketch(editor, view);
@@ -289,7 +294,7 @@ export default class InkCommonsPlugin extends Plugin {
         };
         const remove: RemoveAttachment = (deleteFile, original) => this.removeAttachment(file, original, deleteFile, () => this.prepareReadingRemoval(el, link, ctx, file));
         if (!isInk) await this.renderStandardSvg(box, ctx, source, save, remove);
-        else await this.renderStandardInk(box, ctx, source, save, remove);
+        else await this.renderStandardInk(box, ctx, source, save, remove, file.path);
         if (disposed) continue;
         const label = link.textContent?.trim() ?? '';
         let decodedTarget = target;
@@ -345,12 +350,12 @@ export default class InkCommonsPlugin extends Plugin {
             if (!picture) throw new Error('Cannot display this drawing.');
             requireSafeSvg(picture);
             previewUrl = URL.createObjectURL(new Blob([picture], { type: 'image/svg+xml' }));
-            box.createEl('img', { attr: { src: previewUrl, alt: 'Drawing' } });
+            this.showComposite(box, box.createEl('img', { attr: { src: previewUrl, alt: 'Drawing' } }), xml);
             box.createEl('p', { text: 'Replay is not yet available for composite drawings.', cls: 'inkcommons-warning' });
           } else if (!drawing.shapes.length) {
             box.createEl('p', { text: 'This InkML sketch is empty. Edit it, remove its block from this note, or remove both the block and the file.', cls: 'inkcommons-warning' });
           } else {
-            const svg = surface(drawing, { crop: this.settings.cropPreview, padding: this.settings.cropPadding }); const canvas = box.createDiv('inkcommons-picture'); canvas.appendChild(svg);
+            const svg = this.showInk(box, drawing, file.path);
             const replayHost = box.createDiv('inkcommons-replay');
             replay = new ReplayControls(replayHost, drawing, current => render(svg, current), setIcon);
           }
@@ -364,8 +369,11 @@ export default class InkCommonsPlugin extends Plugin {
             if (controller.signal.aborted) return;
             if (current !== xml) throw new Error('The drawing changed. Reopen the note before editing.');
             const source = file.extension === 'inkml' ? toInkml(parseOwned(current)) : current;
-            const result = await openExtendedEditor(source, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) }, this.editorStorage, { renderMermaid });
+            const paper = this.editorPaper(file.path);
+            const result = await openExtendedEditor(source, controller.signal, paper.options, this.editorStorage, { renderMermaid });
             if (controller.signal.aborted) return;
+            // Only the paper changed: InkML is unchanged, the preview shows the new paper.
+            if (result.status === 'unchanged' && paper.changed() && file.extension === 'inkml') { await show(parseOwned(xml)); return; }
             if (result.status === 'cancelled' || result.status === 'unchanged') return;
             if (result.status === 'emptied') { new Notice('The drawing was emptied. The original was kept; remove it from the note if desired.', 10000); return; }
             const format = drawingFormat(result.text);
@@ -457,7 +465,7 @@ export default class InkCommonsPlugin extends Plugin {
       } catch (error) { box.setText(`InkCommons: ${error instanceof Error ? error.message : String(error)}`); }
     });
   }
-  private async renderStandardInk(box: HTMLElement, ctx: MarkdownPostProcessorContext, initial: string, save: (original: string, updated: string) => Promise<void>, remove?: RemoveAttachment): Promise<void> {
+  private async renderStandardInk(box: HTMLElement, ctx: MarkdownPostProcessorContext, initial: string, save: (original: string, updated: string) => Promise<void>, remove?: RemoveAttachment, path: string | null = null): Promise<void> {
     let source = initial;
     let replay: ReplayControls | null = null;
     let editor: AbortController | null = null;
@@ -480,7 +488,7 @@ export default class InkCommonsPlugin extends Plugin {
       const { drawing, canonical } = inspect(source);
       if (!drawing.shapes.length) box.createEl('p', { text: 'This InkML sketch is empty.', cls: 'inkcommons-warning' });
       else {
-        const svg = surface(drawing, { crop: this.settings.cropPreview, padding: this.settings.cropPadding }); box.createDiv('inkcommons-picture').appendChild(svg);
+        const svg = this.showInk(box, drawing, path);
         replay = new ReplayControls(box.createDiv('inkcommons-replay'), drawing, current => render(svg, current), setIcon);
       }
       if (!canonical) box.createEl('p', { text: 'Preview only: this InkML contains data that cannot safely be rewritten.', cls: 'inkcommons-warning' });
@@ -497,7 +505,9 @@ export default class InkCommonsPlugin extends Plugin {
       try {
         const original = source; const { canonical, owned } = inspect(original);
         if (!canonical) throw new Error('This InkML cannot safely be edited.');
-        const result = await openExtendedEditor(canonical, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) }, this.editorStorage, { renderMermaid });
+        const paper = this.editorPaper(path);
+        const result = await openExtendedEditor(canonical, controller.signal, paper.options, this.editorStorage, { renderMermaid });
+        if (!controller.signal.aborted && !disposed && result.status === 'unchanged' && paper.changed()) { show(); return; }
         if (controller.signal.aborted || result.status === 'cancelled' || result.status === 'unchanged') return;
         if (result.status === 'emptied') { new Notice('The drawing was emptied. The original was kept.', 10000); return; }
         if (drawingFormat(result.text) === 'svg') {
@@ -533,7 +543,7 @@ export default class InkCommonsPlugin extends Plugin {
       if (!picture) throw new Error('Cannot display this drawing.');
       requireSafeSvg(picture);
       previewUrl = URL.createObjectURL(new Blob([picture], { type: 'image/svg+xml' }));
-      box.createEl('img', { attr: { src: previewUrl, alt: 'Drawing' } });
+      this.showComposite(box, box.createEl('img', { attr: { src: previewUrl, alt: 'Drawing' } }), source);
       box.createEl('p', { text: 'Replay is not yet available for composite drawings.', cls: 'inkcommons-warning' });
       if (remove) this.addStandardActions(box, () => { void edit(); }, deleteFile => { void remove(deleteFile, source); });
       else {
@@ -546,7 +556,7 @@ export default class InkCommonsPlugin extends Plugin {
       const controller = new AbortController(); editor = controller;
       try {
         const original = source;
-        const result = await openExtendedEditor(original, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) }, this.editorStorage, { renderMermaid });
+        const result = await openExtendedEditor(original, controller.signal, this.editorPaper(null).options, this.editorStorage, { renderMermaid });
         if (controller.signal.aborted || result.status === 'cancelled' || result.status === 'unchanged') return;
         if (result.status === 'emptied') { new Notice('The drawing was emptied. The original was kept.', 10000); return; }
         if (drawingFormat(result.text) !== 'svg') throw new Error('Unsupported drawing format.');
@@ -557,6 +567,47 @@ export default class InkCommonsPlugin extends Plugin {
       finally { editor = null; }
     };
     try { await show(); } catch (error) { if (!disposed) box.setText(`InkCommons: ${error instanceof Error ? error.message : String(error)}`); }
+  }
+  /**
+   * The paper of the editor for a file. For InkML files, a paper chosen in the
+   * editor is remembered by path; SVG drawings keep it in their metadata.
+   */
+  private editorPaper(path: string | null): { options: EditorPaper; changed: () => PaperKind | undefined } {
+    let chosen: PaperKind | undefined;
+    const remember = path !== null && /\.inkml$/i.test(path) ? path : null;
+    const options: EditorPaper = {
+      gridSpacing: mmToDrawingUnits(this.settings.gridStepMm),
+      paper: settingsPaper(this.settings, filePaperKind(this.settings, remember)),
+      papers: settingsPapers(this.settings),
+      onPaperChange: (paper: Paper) => { chosen = paper.kind; if (remember) this.rememberPaper(remember, paper.kind); },
+    };
+    return { options, changed: () => chosen };
+  }
+  private rememberPaper(path: string, kind: PaperKind): void {
+    this.updatePaperPaths(choosePaper(this.settings.paperByFile, path, kind, this.settings.paper));
+  }
+  private updatePaperPaths(next: Record<string, PaperKind> | null): void {
+    if (!next) return;
+    this.settings.paperByFile = next;
+    void this.persistSettings().catch(error => new Notice(`InkCommons: Could not save the paper of a sketch: ${error instanceof Error ? error.message : String(error)}`, 10000));
+  }
+  /** The ink preview of a sketch, over its paper when shown in notes. */
+  private showInk(box: HTMLElement, drawing: Drawing, path: string | null): SVGSVGElement {
+    const options = { crop: this.settings.cropPreview, padding: this.settings.cropPadding };
+    const svg = surface(drawing, options);
+    const paper = this.settings.paperInPreview ? settingsPaper(this.settings, filePaperKind(this.settings, path)) : undefined;
+    addPaperLayer(box.createDiv('inkcommons-picture'), svg, paper, previewBounds(drawing, options));
+    return svg;
+  }
+  /** Puts the picture of a composite drawing over its paper when shown in notes: its own, else the default. */
+  private showComposite(box: HTMLElement, image: HTMLImageElement, source: string): void {
+    if (!this.settings.paperInPreview) return;
+    let stored: { paper: Paper | undefined; box: PaperBox };
+    try { stored = compositePaper(source); } catch { return; }
+    const paper = stored.paper ?? settingsPaper(this.settings, this.settings.paper);
+    if (paper.kind === 'blank') return;
+    const frame = box.createDiv('inkcommons-picture');
+    addPaperLayer(frame, image, paper, stored.box);
   }
   private addStandardActions(box: HTMLElement, edit: (() => void) | null, remove: (deleteFile: boolean) => void): void {
     const makeMenu = (): Menu => {
@@ -629,7 +680,8 @@ export default class InkCommonsPlugin extends Plugin {
     const noteIsCurrent = (): boolean => view.file === note && view.editor === editor && this.app.workspace.getActiveViewOfType(MarkdownView) === view;
     try {
       const source = toInkml(drawing);
-      const result = await openExtendedEditor(source, controller.signal, { visible: this.settings.gridVisible, spacing: mmToDrawingUnits(this.settings.gridStepMm) }, this.editorStorage, { renderMermaid });
+      const paper = this.editorPaper(null);
+      const result = await openExtendedEditor(source, controller.signal, paper.options, this.editorStorage, { renderMermaid });
       if (controller.signal.aborted) return;
       const prepared = prepareNewDrawing(result);
       if (!prepared) return;
@@ -639,6 +691,8 @@ export default class InkCommonsPlugin extends Plugin {
       const path = await this.sketchPath(name, note.path);
       if (controller.signal.aborted || !noteIsCurrent()) throw new Error('The active note changed.');
       const file = await this.app.vault.create(path, content);
+      const chosen = paper.changed();
+      if (chosen && extension === 'inkml') this.rememberPaper(file.path, chosen);
       if (controller.signal.aborted || !noteIsCurrent()) { new Notice(`Sketch saved at ${file.path}, but the note changed before it could be linked.`, 10000); return; }
       editor.replaceSelection(`\n${this.app.fileManager.generateMarkdownLink(file, note.path)}\n`);
     } catch (error) { if (!controller.signal.aborted) new Notice(`InkCommons: ${error instanceof Error ? error.message : String(error)}`, 12000); }

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Choose the paper behind sketches: blank, squares, ruled lines, Seyès ruling with an optional margin line, or a dot grid, with spacing in millimetres. The grid setting becomes the default paper: 5 mm squares, or blank paper if the grid was hidden.
+- Choose the paper of a sketch from the drawing editor's paper menu. SVG drawings store it in their metadata; the paper chosen for an InkML file is remembered in the plugin data.
+- Show the paper behind sketches in reading view and Live Preview (**Show paper in notes**). It is on for new installations and off after an upgrade. The paper never changes the ink or exported pictures.
+
 ## [0.7.1] - 2026-12-17
 
 - Require Obsidian 1.13.0 or later. Settings use Obsidian's declarative settings API.

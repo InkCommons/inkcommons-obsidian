@@ -42,7 +42,7 @@ Follow the [plugin guidelines](https://docs.obsidian.md/Plugins/Releasing/Plugin
 
 | Path | Content |
 | --- | --- |
-| `src/` | Plugin source. `src/cursive/` is vendored from `inkcommons-plugin`. |
+| `src/` | Plugin source. `src/cursive/` is vendored from `inkcommons-plugin`. `src/paper.ts` is a verbatim copy of Core's `src/paper.ts` from `vendor/core.patch`, checked by `tests/paper.test.ts`, until the dependency pin includes it. |
 | `vendor/core.patch` | Changes applied to `@inkcommons/core` before the build (`prepare-preview.mjs`). |
 | `vendor/mermaid/` | Isolated Mermaid renderer frame; the page ships compressed in `main.js`. |
 | `esbuild.config.mjs` | Bundles `main.js`, generates `styles.css` from `styles.base.css`, `typing.css` and the Core editor styles. |
