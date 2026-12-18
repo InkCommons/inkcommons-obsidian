@@ -20,15 +20,15 @@ describe('sketch storage folders', () => {
 
 describe('recognition settings', () => {
   it('defaults to automatic output, delayed marks moved after their letter, and the app language', () => {
-    expect(DEFAULT_SETTINGS).toMatchObject({ recognitionOutput: 'auto', recognitionMarkOrder: 'strokes' });
-    expect(recognitionSettings({}, 'fr')).toEqual({ recognitionLanguage: 'fr', recognitionOutput: 'auto', recognitionMarkOrder: 'strokes' });
+    expect(DEFAULT_SETTINGS).toMatchObject({ recognitionOutput: 'auto', recognitionMarkOrder: 'strokes', recognitionDebug: false });
+    expect(recognitionSettings({}, 'fr')).toEqual({ recognitionLanguage: 'fr', recognitionOutput: 'auto', recognitionMarkOrder: 'strokes', recognitionDebug: false });
     expect(recognitionSettings({}, 'fr-CA').recognitionLanguage).toBe('fr');
     expect(recognitionSettings({}, 'de').recognitionLanguage).toBe('en');
   });
   it('keeps valid saved choices and replaces invalid ones', () => {
-    expect(recognitionSettings({ recognitionLanguage: 'en', recognitionOutput: 'inline-math', recognitionMarkOrder: 'split' }, 'fr'))
-      .toEqual({ recognitionLanguage: 'en', recognitionOutput: 'inline-math', recognitionMarkOrder: 'split' });
-    expect(recognitionSettings({ recognitionLanguage: 'es', recognitionOutput: 'math', recognitionMarkOrder: 1 }, 'en'))
-      .toEqual({ recognitionLanguage: 'en', recognitionOutput: 'auto', recognitionMarkOrder: 'strokes' });
+    expect(recognitionSettings({ recognitionLanguage: 'en', recognitionOutput: 'inline-math', recognitionMarkOrder: 'split', recognitionDebug: true }, 'fr'))
+      .toEqual({ recognitionLanguage: 'en', recognitionOutput: 'inline-math', recognitionMarkOrder: 'split', recognitionDebug: true });
+    expect(recognitionSettings({ recognitionLanguage: 'es', recognitionOutput: 'math', recognitionMarkOrder: 1, recognitionDebug: 'yes' }, 'en'))
+      .toEqual({ recognitionLanguage: 'en', recognitionOutput: 'auto', recognitionMarkOrder: 'strokes', recognitionDebug: false });
   });
 });

@@ -139,16 +139,19 @@ it('offers searchable recognition settings and saves only valid choices', async 
   await plugin.onload();
   const tab = plugin.tab;
   const group = tab.getSettingDefinitions().find((item: any) => item.heading === 'Handwriting recognition');
-  expect(group.items.map((item: any) => item.name)).toEqual(['Recognition language', 'Recognised output', 'Delayed marks']);
+  expect(group.items.map((item: any) => item.name)).toEqual(['Recognition language', 'Recognised output', 'Delayed marks', 'Recognition debug view']);
   expect(Object.values(group.items[1].control.options)).toEqual(['Automatic', 'Text', 'Number', 'Alphanumeric', 'Inline maths']);
   expect(tab.getControlValue('recognitionLanguage')).toBe('fr');
   expect(tab.getControlValue('recognitionOutput')).toBe('auto');
   expect(tab.getControlValue('recognitionMarkOrder')).toBe('strokes');
+  expect(tab.getControlValue('recognitionDebug')).toBe(false);
   await tab.setControlValue('recognitionLanguage', 'en');
   await tab.setControlValue('recognitionOutput', 'number');
   await tab.setControlValue('recognitionMarkOrder', 'sideways');
-  const saved = plugin.saved.at(-1);
-  expect(saved).toMatchObject({ recognitionLanguage: 'en', recognitionOutput: 'number', recognitionMarkOrder: 'strokes' });
+  await tab.setControlValue('recognitionDebug', 'on');
+  expect(plugin.saved.at(-1)).toMatchObject({ recognitionLanguage: 'en', recognitionOutput: 'number', recognitionMarkOrder: 'strokes', recognitionDebug: false });
+  await tab.setControlValue('recognitionDebug', true);
+  expect(plugin.saved.at(-1).recognitionDebug).toBe(true);
   plugin.onunload();
 });
 
@@ -199,8 +202,15 @@ describe('standard InkML references', () => {
     await plugin.postprocessor(section, ctx);
     const menuButtons = section.querySelectorAll<HTMLButtonElement>('.inkcommons-preview button[aria-label="More drawing actions"]');
     expect(menuButtons).toHaveLength(2); menuButtons[1].click();
+    expect((Menu as any).last.items.map((item: any) => item.title)).not.toContain('Debug recognition');
+    // The debug view setting adds the item, which reads the sketch's ink.
+    plugin.settings.recognitionDebug = true;
+    const debug = vi.spyOn(plugin, 'debugRecognition').mockResolvedValue(undefined);
+    menuButtons[1].click();
     const menu = (Menu as any).last;
-    expect(menu.items.map((item: any) => item.title)).toContain('Remove from note and delete file');
+    expect(menu.items.map((item: any) => item.title)).toEqual(expect.arrayContaining(['Copy recognised text', 'Debug recognition', 'Remove from note and delete file']));
+    menu.items.find((item: any) => item.title === 'Debug recognition').callback();
+    expect(debug).toHaveBeenCalledWith({ xml });
     menu.items.find((item: any) => item.title === 'Remove from note').callback();
     await vi.waitFor(() => expect(text).toBe(`First ${raw}\nSecond `));
     expect(trash).not.toHaveBeenCalled();

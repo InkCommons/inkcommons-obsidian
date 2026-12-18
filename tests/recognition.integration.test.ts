@@ -9,7 +9,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createRecognizer } from '../vendor/recognition/recognizer.mjs';
 import { groupLines, inkmlStrokes, type InkStroke } from '../src/recognition/lines';
-import { readLines } from '../src/recognition/recognise';
+import { debugLines, readLines } from '../src/recognition/recognise';
+import { layoutLine } from '../src/recognition/debug-layout';
 import { WASM_SHA256 } from '../src/recognition/runtime';
 import { sha256Hex } from '../src/recognition/model';
 
@@ -52,5 +53,27 @@ describe.skipIf(!available)('recognition with the real WebAssembly module', () =
       const other = await readLines(reader, strokes, { language: 'fr', outputType, markOrder: 'strokes' });
       expect(other.lines).toHaveLength(2);
     }
+  }, 60_000);
+
+  it('explains a reading with the debug output: same candidates, letter boxes on the ink', async () => {
+    const strokes = fixture('synthetic-bonjour.inkml');
+    const wasm = readFileSync(join(__dirname, '../vendor/recognition/recognizer.wasm'));
+    const reader = await createRecognizer(wasm, {
+      weights: Uint8Array.from(readFileSync(join(model, 'model.safetensors'))),
+      alphabet: Uint8Array.from(readFileSync(join(model, 'model.alphabet.txt'))),
+      lm: Uint8Array.from(readFileSync(join(model, 'lm/fr-4.lm'))),
+    });
+    const settings = { language: 'fr', outputType: 'auto', markOrder: 'strokes' } as const;
+    const reading = await readLines(reader, strokes, settings);
+    const [line] = await debugLines(reader, strokes, settings);
+    // Structured clone, as across the worker boundary.
+    const copy = structuredClone(line);
+    expect(copy.candidates[0].text.trim()).toBe(reading.text);
+    expect(copy.debug?.candidates.map(c => c.text)).toEqual(copy.candidates.map(c => c.text));
+    const layout = layoutLine(copy, strokes, 1);
+    expect(layout.letters.map(letter => letter.char).join('')).toBe(copy.debug?.alignment?.text);
+    expect(layout.letters.filter(letter => !/\s/.test(letter.char)).every(letter => letter.box)).toBe(true);
+    expect(layout.frames).toHaveLength(copy.debug!.frames.count);
+    expect(layout.frames.some(frame => frame.letter >= 0)).toBe(true);
   }, 60_000);
 });

@@ -2,7 +2,7 @@
 // the plugin starts it from a blob URL. Chromium refuses to instantiate a large WebAssembly module
 // on the main thread, and recognition would otherwise block the editor.
 import { createRecognizer, type Recognizer } from '../../vendor/recognition/recognizer.mjs';
-import { readLines } from './recognise';
+import { debugLines, readLines } from './recognise';
 import type { WorkerReply, WorkerRequest } from './worker-protocol';
 
 interface Scope { onmessage: ((event: MessageEvent<WorkerRequest>) => void) | null; postMessage(message: WorkerReply): void }
@@ -16,6 +16,7 @@ async function handle(request: WorkerRequest): Promise<WorkerReply> {
     return { id: request.id, type: 'loaded' };
   }
   if (!reader) throw new Error('The recogniser is not loaded.');
+  if (request.type === 'debug') return { id: request.id, type: 'debug', lines: await debugLines(await reader, request.strokes, request.settings) };
   const reading = await readLines(await reader, request.strokes, request.settings);
   return { id: request.id, type: 'reading', reading };
 }

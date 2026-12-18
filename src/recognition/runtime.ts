@@ -2,11 +2,11 @@ import packedWasm from '../../vendor/recognition/recognizer.wasm.gz.b64?raw';
 import workerSource from '../../vendor/recognition/worker.js.txt?raw';
 import type { InkStroke } from './lines';
 import { sha256Hex } from './model';
-import type { Reading, RecognitionSettings } from './recognise';
+import type { LineDebug, Reading, RecognitionSettings } from './recognise';
 import type { ModelBytes, WorkerReply, WorkerRequest } from './worker-protocol';
 
 /** Digest of vendor/recognition/recognizer.wasm, as recorded in vendor/recognition/build.txt. */
-export const WASM_SHA256 = '5f4827df38c991d2468591a96969f3efbd6ffec99a2b3f84a2395a556c53057c';
+export const WASM_SHA256 = '2315d9bfb3546cf7a84652d3f5f920298338b0b9b7de79e3a278f700a5d6b6d0';
 
 /** Inflates base64-encoded gzip bytes. */
 export async function inflateBytes(packed: string): Promise<Uint8Array> {
@@ -25,7 +25,7 @@ export async function recognizerWasm(packed = packedWasm): Promise<Uint8Array> {
 }
 
 type Pending = { resolve: (reply: WorkerReply) => void; reject: (error: Error) => void };
-type Request = { type: 'load'; wasm: Uint8Array; files: ModelBytes } | { type: 'read'; strokes: InkStroke[]; settings: RecognitionSettings };
+type Request = { type: 'load'; wasm: Uint8Array; files: ModelBytes } | { type: 'read' | 'debug'; strokes: InkStroke[]; settings: RecognitionSettings };
 
 /**
  * A recogniser running in a worker. Nothing is inflated, compiled or started before `load`.
@@ -54,6 +54,13 @@ export class RecognitionWorker {
     const reply = await this.send({ type: 'read', strokes, settings });
     if (reply.type !== 'reading') throw new Error('Unexpected reply from the recogniser.');
     return reply.reading;
+  }
+
+  /** Reads each line with the recogniser's debug output. */
+  async debug(strokes: InkStroke[], settings: RecognitionSettings): Promise<LineDebug[]> {
+    const reply = await this.send({ type: 'debug', strokes, settings });
+    if (reply.type !== 'debug') throw new Error('Unexpected reply from the recogniser.');
+    return reply.lines;
   }
 
   dispose(): void {

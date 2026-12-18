@@ -21,6 +21,49 @@
 .inkcommons-hidden-filename { display: none; }
 .inkcommons-live-widget { display: block; }
 
+/* Recognition debug view (Settings → Handwriting recognition → Recognition debug view). */
+.inkcommons-debug-modal { width: min(94vw, 960px); }
+.inkcommons-debug-facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.2em 1em; margin: 0 0 0.6em; font-size: var(--font-ui-small); }
+.inkcommons-debug-facts dt { color: var(--text-muted); }
+.inkcommons-debug-facts dd { margin: 0; overflow-wrap: anywhere; }
+.inkcommons-debug-sketch { border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-primary); }
+.inkcommons-debug-sketch > svg { display: block; width: 100%; height: auto; max-height: 55vh; }
+.inkcommons-debug-c0 { --inkcommons-debug: var(--color-blue); }
+.inkcommons-debug-c1 { --inkcommons-debug: var(--color-orange); }
+.inkcommons-debug-c2 { --inkcommons-debug: var(--color-green); }
+.inkcommons-debug-c3 { --inkcommons-debug: var(--color-purple); }
+.inkcommons-debug-c4 { --inkcommons-debug: var(--color-red); }
+.inkcommons-debug-c5 { --inkcommons-debug: var(--color-cyan); }
+.inkcommons-debug-c6 { --inkcommons-debug: var(--color-pink); }
+.inkcommons-debug-c7 { --inkcommons-debug: var(--color-yellow); }
+.inkcommons-debug-sketch :is(polyline, rect, path, circle) { vector-effect: non-scaling-stroke; }
+.inkcommons-debug-ink { fill: none; stroke: var(--text-normal); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.inkcommons-debug-line { fill: none; stroke: var(--text-faint); stroke-width: 1; stroke-dasharray: 6 4; }
+.inkcommons-debug-label { fill: var(--text-muted); font-family: var(--font-interface); }
+.inkcommons-debug-letter { fill: var(--inkcommons-debug); fill-opacity: 0.12; stroke: var(--inkcommons-debug); stroke-width: 1.5; }
+.inkcommons-debug-letter.is-active { fill-opacity: 0.35; stroke-width: 3; }
+.inkcommons-debug-char { fill: var(--inkcommons-debug); font-family: var(--font-interface); font-weight: var(--font-semibold); }
+.inkcommons-debug-mark { fill: none; stroke: var(--inkcommons-debug, var(--text-muted)); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.inkcommons-debug-arrow { fill: none; stroke: var(--inkcommons-debug, var(--text-muted)); stroke-width: 1.5; }
+.inkcommons-debug-highlight :is(polyline, circle) { fill: none; stroke: var(--text-error); stroke-width: 4; stroke-linecap: round; }
+.inkcommons-debug-line-section { margin-top: 1.2em; }
+.inkcommons-debug-line-section h3 { margin: 0 0 0.4em; font-size: var(--h4-size); }
+.inkcommons-debug-chips { display: flex; flex-wrap: wrap; gap: 0.3em; }
+.inkcommons-debug-chip { min-width: 2.2em; border: 2px solid var(--inkcommons-debug); background: var(--background-primary); color: var(--text-normal); box-shadow: none; }
+.inkcommons-debug-chip:hover, .inkcommons-debug-chip:focus-visible { background: var(--background-modifier-hover); }
+.inkcommons-debug-strip { overflow-x: auto; padding: 0.3em 0; }
+.inkcommons-debug-strip > svg { display: block; touch-action: none; }
+.inkcommons-debug-blank { fill: var(--text-faint); fill-opacity: 0.35; }
+.inkcommons-debug-bar { fill: var(--inkcommons-debug); }
+.inkcommons-debug-bar.is-blank { fill: var(--text-faint); }
+.inkcommons-debug-cursor { fill: none; stroke: var(--text-error); stroke-width: 1.5; }
+.inkcommons-debug-cursor.is-off { display: none; }
+.inkcommons-debug-frame input[type='range'] { width: 100%; }
+.inkcommons-debug-table { overflow-x: auto; }
+.inkcommons-debug-table table { border-collapse: collapse; font-size: var(--font-ui-small); font-variant-numeric: tabular-nums; }
+.inkcommons-debug-table :is(th, td) { padding: 0.25em 0.6em; border-bottom: 1px solid var(--background-modifier-border); text-align: right; white-space: nowrap; }
+.inkcommons-debug-table :is(thead th, tbody th) { text-align: left; }
+
 /* Hide only ranges with a successfully painted local equivalent. */
 ::highlight(inkcommons-cursive) {
   color: transparent;
