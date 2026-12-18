@@ -1,17 +1,16 @@
-export function createSketchActions(onEdit: (() => void) | null, onMenu: (button: HTMLButtonElement) => void, icon: (el: HTMLElement, name: string) => void = () => {}): HTMLElement {
+export function createSketchActions(onEdit: (() => void) | null, onMenu: (button: HTMLButtonElement) => void, icon: (el: HTMLElement, name: string) => void = () => {}, onCopyText: (() => void) | null = null): HTMLElement {
   const actions = createDiv();
   actions.className = 'inkcommons-sketch-actions';
-  if (onEdit) {
-    const edit = actions.createEl('button');
-    edit.className = 'clickable-icon inkcommons-icon-button';
-    edit.setAttribute('aria-label', 'Edit drawing'); edit.title = 'Edit drawing'; icon(edit, 'pencil');
-    edit.addEventListener('click', onEdit);
-    actions.append(edit);
-  }
-  const menu = actions.createEl('button');
-  menu.className = 'clickable-icon inkcommons-icon-button';
-  menu.setAttribute('aria-label', 'More drawing actions'); menu.title = 'More drawing actions'; icon(menu, 'more-horizontal');
+  const button = (label: string, name: string): HTMLButtonElement => {
+    const el = actions.createEl('button');
+    el.className = 'clickable-icon inkcommons-icon-button';
+    el.setAttribute('aria-label', label); el.title = label; icon(el, name);
+    actions.append(el);
+    return el;
+  };
+  if (onEdit) button('Edit drawing', 'pencil').addEventListener('click', onEdit);
+  if (onCopyText) button('Copy recognised text', 'clipboard-copy').addEventListener('click', onCopyText);
+  const menu = button('More drawing actions', 'more-horizontal');
   menu.addEventListener('click', () => onMenu(menu));
-  actions.append(menu);
   return actions;
 }
