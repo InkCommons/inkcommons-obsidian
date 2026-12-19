@@ -5,7 +5,7 @@
   "description": "Local copy of the Obsidian community plugin review checks. Separate from the plugin because typescript-eslint needs TypeScript 5 or 6.",
   "devDependencies": {
     "eslint": "9.39.5",
-    "eslint-plugin-obsidianmd": "0.6.0",
+    "eslint-plugin-obsidianmd": "0.5.1",
     "stylelint": "17.16.0",
     "stylelint-no-unsupported-browser-features": "8.1.2",
     "typescript": "6.0.3",

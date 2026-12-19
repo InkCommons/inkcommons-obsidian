@@ -5,8 +5,11 @@ import { createRecognizer, type Recognizer } from '../../vendor/recognition/reco
 import { debugLines, readLines } from './recognise';
 import type { WorkerReply, WorkerRequest } from './worker-protocol';
 
-interface Scope { onmessage: ((event: MessageEvent<WorkerRequest>) => void) | null; postMessage(message: WorkerReply): void }
-const scope = globalThis as unknown as Scope;
+// The worker's global scope: the members of DedicatedWorkerGlobalScope used here. The plugin compiles
+// with the DOM library, where `self` is the window, so declare the worker's `self` for this module.
+interface WorkerScope { onmessage: ((event: MessageEvent<WorkerRequest>) => void) | null; postMessage(message: WorkerReply): void }
+declare const self: WorkerScope;
+const scope = self;
 let reader: Promise<Recognizer> | null = null;
 
 async function handle(request: WorkerRequest): Promise<WorkerReply> {
