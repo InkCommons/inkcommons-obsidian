@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Fix the source warnings of the Obsidian review on 0.8.1: the recognition worker uses its own `self` instead of `globalThis`, and the vendored cursive typings no longer declare `elementDefaults` only for its type. `npm run review` now uses the review's eslint-plugin-obsidianmd 0.5.1 and lints `typing.d.ts`. No change in behaviour.
+
 ## [0.8.1] - 2026-12-19
 
 - Choose the **Drawing theme** of the drawing editor and of drawings in notes: Light (the default, also after an upgrade), Dark or Auto, which follows Obsidian's theme. It applies to the editor's sheet, paper, ink and toolbars, the simple ink editor, and previews in reading view, Live Preview, inline InkML, `inkcommons` blocks and links. Dark shows the sheet through the filter of Core's dark paper: black ink shows white, other colours keep their hue with their lightness turned round, and embedded pictures keep their colours. The stored ink and exported pictures never change. Auto follows theme changes, and changing the setting updates open editors and notes without a reload.
