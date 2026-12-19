@@ -26,7 +26,10 @@
   max-height: none;
   pointer-events: none;
 }
-/* Keep the theme's own sizing on headings, widgets and disabled lines. */
+/* Keep the theme's own sizing on headings, widgets and disabled lines. The host marks each line
+   that holds an embedded widget (Obsidian's `.cm-embed-block`, such as inline `$$…$$`) with
+   `inkcommons-embed-line`, for example with a CodeMirror line decoration. This replaces
+   `:has(.cm-embed-block)`, which invalidates selectors broadly. */
 .inkcommons-type-paragraphs > .ProseMirror > p:not([data-raw]),
 :is(
   .inkcommons-type-paragraphs > .cm-content > .cm-line:not(.HyperMD-list-line, .HyperMD-task-line, .HyperMD-quote, .HyperMD-footnote, .HyperMD-table-row),
@@ -70,4 +73,12 @@
 /* Keep the editor's original hit target even inside a width adjustment. */
 .inkcommons-typing-host :is(.cm-underline, a[href]) .inkcommons-word {
   pointer-events: none;
+}
+/* A transparent highlight would otherwise hide the native underline, and ::highlight() takes
+   neither a border nor a shadow. Draw the underline under the link itself while labels are
+   painted. The repeated class outranks editor rules such as Obsidian's
+   `.markdown-source-view.mod-cm6 .cm-link .cm-underline`. */
+.inkcommons-typing-host.inkcommons-typing-host.inkcommons-type-links :is(.cm-underline, a[href]) {
+  text-decoration: none;
+  box-shadow: inset 0 -0.08em var(--link-color, LinkText);
 }

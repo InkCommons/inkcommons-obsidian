@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Cursive typing: acronyms, identifiers and units such as LED, TP1, 5V and °C keep plain capitals, and capitals in numbers such as 5V match the digits' height. The vendored typing module and styles come from InkCommons plugin `130ed4b`, which runs InkCommons Cursive 4a22591.
 - Fix the source warnings of the Obsidian review on 0.8.1: the recognition worker uses its own `self` instead of `globalThis`, and the vendored cursive typings no longer declare `elementDefaults` only for its type. `npm run review` now uses the review's eslint-plugin-obsidianmd 0.5.1 and lints `typing.d.ts`. No change in behaviour.
 
 ## [0.8.1] - 2026-12-19
