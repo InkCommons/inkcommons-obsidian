@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Recognise handwriting with the M2.9 research preview model (Hugging Face revision `m2.9-preview`, `de5948a`). It reads strokes written late much better in synthetic tests: the bar of a 5 or a 7 added after the digit, accents, dots and cedillas added after the word, and the first character of a line; handwritten numbers improve the most. Real words are not clearly better: check the text before using it. Only the weights change (1.0 MB, new pinned SHA-256 digest); the alphabet and the French, English and maths language models already downloaded for `m2.8-preview`, `m2.7g-preview` or `m2.7b-preview` are reused without downloading them again.
 - Fix the source warnings of the Obsidian review on 0.8.1: the recognition worker uses its own `self` instead of `globalThis`, and the vendored cursive typings no longer declare `elementDefaults` only for its type. `npm run review` now uses the review's eslint-plugin-obsidianmd 0.5.1 and lints `typing.d.ts`. No change in behaviour.
 
 ## [0.8.1] - 2026-12-19
