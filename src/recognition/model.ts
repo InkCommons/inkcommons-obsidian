@@ -2,17 +2,18 @@ import type { RecognitionLanguage, RecognitionOutput } from '../storage';
 /** Hugging Face repository with the research preview weights and language models. */
 export const MODEL_REPOSITORY = 'InkCommons/inkcommons-recognition-preview';
 /**
- * Pinned revision of MODEL_REPOSITORY: the commit of the `m2.8-preview` tag (M2.8 weights, 133
+ * Pinned revision of MODEL_REPOSITORY: the commit of the `m2.10-preview` tag (M2.10 weights, 133
  * classes, plus the M2.7g maths LM). Its alphabet must match the vendored recogniser
  * (vendor/recognition/build.txt); change both together.
  */
-export const MODEL_REVISION = '9bb76c002674b0dd09ab7f14e42d3b50bf4daeca';
+export const MODEL_REVISION = 'c864e49dde807e672387cb8f9a6e5f5ab3cf75cf';
 /**
- * Earlier pins whose folders may hold files identical to the current ones (`m2.7g-preview`, then
- * `m2.7b-preview`). A file found there with its pinned digest moves to the current folder instead
- * of being downloaded again.
+ * Search earlier previews from newest to oldest. Only files matching the current
+ * digest can move to the new folder without another download.
  */
 export const PREVIOUS_REVISIONS: readonly string[] = [
+  'de5948a364cc02f1810d943100232207c6586239', // M2.9
+  '9bb76c002674b0dd09ab7f14e42d3b50bf4daeca', // M2.8
   'd90ba5783c8ea6bd8232974689f696e2690cc91e',
   '4f2c3a96299593b7c4886e4192b5cd2cff9a6fd4',
 ];
@@ -22,7 +23,7 @@ export interface ModelFile { path: string; sha256: string; bytes: number }
 
 /** Every file the plugin may download, with its pinned digest and size. */
 export const MODEL_FILES = {
-  weights: { path: 'model.safetensors', sha256: '1dba15855c0857e03d73d835f5e6ba1c6c1e04087c786ee0942fd7948860fdd3', bytes: 1_000_388 },
+  weights: { path: 'model.safetensors', sha256: '5c3a2c1097428c2fbae88b7da9ba7a6939bca05f2740de89235ceb3bdb46e354', bytes: 1_000_396 },
   alphabet: { path: 'model.alphabet.txt', sha256: 'ed1260366d9dd503af7c00ec5aea8cbc778be2aff827bd29d033bdeefc9ccc76', bytes: 329 },
   fr: { path: 'lm/fr-4.lm', sha256: '34f6780021750194f4d3807ec12df0dd698030660124cb261b4f5cd8b59b6474', bytes: 3_882_325 },
   en: { path: 'lm/en-4.lm', sha256: '2d53e7af2e08c7309b2a335cd645fda1766395a162db6f207e69aa1bbe3539d3', bytes: 2_576_490 },

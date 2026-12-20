@@ -14,7 +14,7 @@ Create handwritten sketches in an Obsidian note with a pen, mouse, or touch. Req
 
 Open the demo vault as a separate vault and [install InkCommons](#install). Try typing in a new note, then open **03 LED indicator** in Reading view and click the pencil. Expand **More tools**, use Select to pick the diagram, then click **Mermaid**. Use **Insert image** to add a local bitmap.
 
-The six greetings in the film are prerecorded InkML strokes. Live typing supports Latin handwriting. Unsupported characters keep the regular font. Mermaid runs locally in an isolated frame and supports simple flowcharts. Composite SVG drawings have static previews.
+The ten greetings in the film are prerecorded InkML strokes. Live typing supports Latin handwriting. Unsupported characters keep the regular font. Mermaid runs locally in an isolated frame and supports simple flowcharts. Composite SVG drawings have static previews.
 
 ## See it in action
 
@@ -85,13 +85,15 @@ The recogniser is a research preview: check the text before using it.
 
 ### Network use
 
-Recognition needs model files that the plugin does not bundle. The first time you copy recognised text in a language, InkCommons asks before downloading them from the [InkCommons/inkcommons-recognition-preview](https://huggingface.co/InkCommons/inkcommons-recognition-preview) repository on Hugging Face, at revision `m2.8-preview` (`9bb76c0`):
+Recognition needs model files that the plugin does not bundle. The first time you copy recognised text in a language, InkCommons asks before downloading them from the [InkCommons/inkcommons-recognition-preview](https://huggingface.co/InkCommons/inkcommons-recognition-preview) repository on Hugging Face, at revision `m2.10-preview` (`c864e49`):
 
 - the model and its alphabet, 1.0 MB;
 - the 4-gram language model of the chosen language: 3.9 MB for French, 2.6 MB for English;
 - only when the output type is Inline maths or Alphanumeric, the maths language model, 2.8 MB, shared by both languages. InkCommons asks again before downloading it, and lists it with its size.
 
-Files already downloaded for an earlier revision (`m2.7g-preview` or `m2.7b-preview`) are reused when they are identical: InkCommons checks their digests and moves them to the new folder instead of downloading them again. Only the model weights changed in `m2.8-preview`, so the alphabet and the language models are not downloaded again.
+If you used M2.8 or M2.9, only the weights (1.0 MB) need a new download. InkCommons asks before downloading them and reuses the alphabet and language models after checking their digests. It also checks the older M2.7g and M2.7b folders.
+
+M2.10 was fine-tuned and evaluated on separate samples from the same writer. Results may differ for your handwriting. Check the suggested text against the original strokes.
 
 This is the only network access of the plugin. Nothing is downloaded if you cancel. Each file is checked against a SHA-256 digest pinned in the plugin, and a file that does not match is not saved. The files are stored in `.obsidian/plugins/inkcommons/recognition/` in your vault and reused afterwards; delete that folder to remove them. Recognition then runs locally in a worker with the bundled WebAssembly recogniser. Your ink and the recognised text never leave the device. The model files are released under the MIT licence and credit the PluColl dataset (L. Schomaker et al., NICI/HP 1994, CC BY 4.0); see the model page for details.
 

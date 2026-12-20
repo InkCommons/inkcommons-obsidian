@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Update handwriting recognition to the M2.10 research preview (`c864e49`). Only the weights change from M2.8. The plugin asks before downloading them and reuses verified language files.
 - Highlighter strokes are drawn below the ink, live while drawing and after, in the editor and in every preview of a drawing, instead of covering the ink until sent to the back. A pen highlighter's width follows the pressure. The stored order of strokes is unchanged. SVG drawings saved before stay editable and are saved with the new order once edited. InkML marks highlighter traces with a `highlighter` brush property. The change comes from Core 15cbd18 through `vendor/core.patch`.
 - Cursive typing: acronyms, identifiers and units such as LED, TP1, 5V and °C keep plain capitals, and capitals in numbers such as 5V match the digits' height. The vendored typing module and styles come from InkCommons plugin `130ed4b`, which runs InkCommons Cursive 4a22591.
 - Fix the source warnings of the Obsidian review on 0.8.1: the recognition worker uses its own `self` instead of `globalThis`, and the vendored cursive typings no longer declare `elementDefaults` only for its type. `npm run review` now uses the review's eslint-plugin-obsidianmd 0.5.1 and lints `typing.d.ts`. No change in behaviour.
