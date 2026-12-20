@@ -1,5 +1,9 @@
+import * as coreHost from '@inkcommons/core/editor/host';
 import { editDrawing, drawingContent, drawingFormat, drawingSvg, drawingStatus, fromInkml, toInkml, fromSvg, toSvg, flattenInkTiming } from '@inkcommons/core/editor/host';
 import type { EditorStorage } from '@inkcommons/core/editor/host';
+// Through vendor/core.patch only: whether an SVG is exactly what Core writes, now or before
+// highlighter strokes were composited below the ink (their older files list shapes in stored order).
+const isWriterSvg = (coreHost as unknown as { isWriterSvg: (source: string) => boolean }).isWriterSvg;
 // Declared here: the public Core typings only gain this type through vendor/core.patch.
 import type { renderMermaid } from '../vendor/mermaid/render-mermaid.mjs';
 type MermaidRenderer = typeof renderMermaid;
@@ -16,7 +20,7 @@ export { drawingFormat, drawingSvg, drawingStatus, flattenInkTiming };
 export async function flattenComposite(source: string): Promise<string | null> {
   if (source.length > 4_000_000 || /<!DOCTYPE/i.test(source)) return null;
   try { requireSafeSvg(source); } catch { return null; }
-  if (toSvg(fromSvg(source)) !== source) return null;
+  if (!isWriterSvg(source)) return null;
   const flattened = await flattenInkTiming(source);
   return flattened === null ? null : toSvg(fromSvg(flattened));
 }
@@ -31,7 +35,7 @@ export async function openExtendedEditor(source: string, signal?: AbortSignal, p
   const format = drawingFormat(source);
   if (format === 'svg') requireSafeSvg(source);
   if ((format === 'inkml' && toInkml(fromInkml(source, { preserveCoordinates: true, minWidth: 1200, minHeight: 800 })) !== source) ||
-      (format === 'svg' && toSvg(fromSvg(source)) !== source) || !format) throw new Error('This drawing cannot safely be edited.');
+      (format === 'svg' && !isWriterSvg(source)) || !format) throw new Error('This drawing cannot safely be edited.');
   const mount = activeDocument.body.createDiv('inkcommons-editor-host');
   const untrack = themes?.track(mount);
   const host = mount.createDiv();
