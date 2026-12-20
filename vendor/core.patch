@@ -1,5 +1,5 @@
 diff --git a/src/editor/draw/editor.ts b/src/editor/draw/editor.ts
-index 5e10e35..7f38009 100644
+index 5e10e35..4d07b18 100644
 --- a/src/editor/draw/editor.ts
 +++ b/src/editor/draw/editor.ts
 @@ -6,13 +6,14 @@ import { attachZoomPan, zoomAt } from '../app/zoom-pan';
@@ -168,7 +168,32 @@ index 5e10e35..7f38009 100644
      svg.addEventListener('pointerdown', (e) => {
        if (e.pointerType === 'pen') penSeen = true;
        // DRAW-023: a finger moves the view (see the stage).
-@@ -712,7 +745,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+@@ -595,10 +628,14 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+           ...(e.pointerType === 'pen' && pressure ? { pressure: [pressureOf(e)] } : {}),
+         };
+       }
+-      // MARK-002: the highlighter.
++      // MARK-002: the highlighter, drawn below the ink from its first point (see compositeOrder); its width follows a pen's pressure as a pen stroke's does.
+       else if (tool === 'highlight') {
+         firstPress ??= e.timeStamp;
+-        shape = { ...highlightShape(id, [p], style.stroke, style.width), opacity: highlighterOpacity, timeSession, timeOffset: Math.round(e.timeStamp - firstPress), time: [0], ...(e.pointerType === 'pen' ? { tilt: [tiltOf(e)] } : {}) };
++        shape = {
++          ...highlightShape(id, [p], style.stroke, style.width), opacity: highlighterOpacity, timeSession, timeOffset: Math.round(e.timeStamp - firstPress), time: [0],
++          ...(e.pointerType === 'pen' ? { tilt: [tiltOf(e)] } : {}),
++          ...(e.pointerType === 'pen' && pressure ? { pressure: [pressureOf(e)] } : {}),
++        };
+       }
+       else if (tool === 'text') {
+         // PDF-021: a text typed where it goes, on several lines; a press on a text edits it.
+@@ -696,6 +733,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+           s.points = [s.points[0]!, p];
+           if (s.time) s.time = [0, Math.max(0, Math.round(e.timeStamp - drag.t0))];
+           if (s.tilt) s.tilt = [s.tilt[0]!, tiltOf(e)];
++          if (s.pressure) s.pressure = [s.pressure[0]!, pressureOf(e)];
+         }
+         else if (s.kind === 'free') {
+           appendSamples(s, e, drag.t0);
+@@ -712,7 +750,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
            s.w = Math.max(d.grid || 4, q[0] - s.x);
            s.h = Math.max(d.grid || 4, q[1] - s.y);
            render();
@@ -177,7 +202,7 @@ index 5e10e35..7f38009 100644
            // A picture keeps its proportions (Shift stretches it).
            const w = Math.max(8, p[0] - s.x);
            const h = Math.max(8, p[1] - s.y);
-@@ -1303,14 +1336,53 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+@@ -1303,14 +1341,53 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
      const undoBtn = button(t('common.undo'), doUndo, { text: '↶', title: t('common.undo') });
      const redoBtn = button(t('common.redo'), doRedo, { text: '↷', title: t('common.redo') });
      const zoomLabel = h('span', { class: 'draw-zoom' }, '100 %');
@@ -236,7 +261,7 @@ index 5e10e35..7f38009 100644
      function toggleSnap(): void {
        d.grid = d.grid > 0 ? 0 : gridSpacing;
        render();
-@@ -1436,12 +1508,104 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+@@ -1436,12 +1513,104 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
        search.focus();
        search.select();
      };
@@ -342,7 +367,7 @@ index 5e10e35..7f38009 100644
        document.removeEventListener('selectionchange', selectionChanged);
        options.signal?.removeEventListener('abort', abort);
        if (editing) closeText();
-@@ -1477,7 +1641,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+@@ -1477,7 +1646,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
          button(t('draw.zoomIn'), () => setZoom(zoom * 1.25), { text: '+', title: withKey(t('draw.zoomIn'), 'zoomIn') }),
          // DRAW-030: the fit to the view of the sketch bar (DRAW-027), in the full toolbar too.
          iconButton(button(t('draw.sketch.fitView'), () => fitView(), { text: '', title: withKey(t('draw.sketch.fitViewTitle'), 'fitView') }), ICONS.fit),
@@ -351,7 +376,7 @@ index 5e10e35..7f38009 100644
          snapBtn,
        ),
        ...(panelButtons.length ? [h('span', { class: 'draw-group' }, ...panelButtons)] : []),
-@@ -1623,6 +1787,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+@@ -1623,6 +1792,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
          sketchButton(t('draw.zoomOut'), () => setZoom(zoom / 1.25), '−', { title: withKey(t('draw.zoomOut'), 'zoomOut') }),
          sketchButton(t('draw.sketch.fitView'), fitView, ICONS.fit, { title: withKey(t('draw.sketch.fitViewTitle'), 'fitView'), svg: true }),
          sketchButton(t('draw.sketch.recentre'), recentre, ICONS.recentre, { title: t('draw.sketch.recentreTitle'), svg: true }),
@@ -359,7 +384,7 @@ index 5e10e35..7f38009 100644
        ),
        group(
          t('draw.sketch.more'),
-@@ -1691,6 +1856,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
+@@ -1691,6 +1861,7 @@ export function editDrawing(host: HTMLElement, initial?: Drawing, options: DrawO
        e.preventDefault();
        if (!undo.length || (await askConfirm(t('draw.discard')))) finish(null);
      });
@@ -368,10 +393,10 @@ index 5e10e35..7f38009 100644
      document.addEventListener('selectionchange', selectionChanged);
      try {
 diff --git a/src/editor/draw/embed-api.ts b/src/editor/draw/embed-api.ts
-index f02d28c..1c0931b 100644
+index f02d28c..bb49534 100644
 --- a/src/editor/draw/embed-api.ts
 +++ b/src/editor/draw/embed-api.ts
-@@ -4,10 +4,12 @@
+@@ -4,28 +4,39 @@
   */
  import { t } from '../i18n';
  import type { EditorStorage } from '../app/storage';
@@ -383,8 +408,13 @@ index f02d28c..1c0931b 100644
 +import type { Paper } from '../../paper';
  import { canEditInkTimeline, InkTimeline } from './ink-timeline';
  import { drawingFromSvg } from './open';
- import { fromSvg, isDrawing, pictureSvg, toSvg } from './svg';
-@@ -18,14 +20,23 @@ export { drawingStatus, isDrawing };
+-import { fromSvg, isDrawing, pictureSvg, toSvg } from './svg';
++import { fromSvg, isDrawing, isWriterSvg, pictureSvg, toSvg } from './svg';
+ 
+-export { drawingStatus, isDrawing };
++export { drawingStatus, isDrawing, isWriterSvg };
+ 
+ /** How the editor opens for the host. */
  export interface HostDrawOptions {
    /** Optional host-managed editor preferences and remembered signature storage. */
    storage?: EditorStorage;
@@ -418,6 +448,25 @@ index f02d28c..1c0931b 100644
  }
  
  /**
+@@ -145,8 +156,7 @@ export function drawingContent(source: string): 'empty' | 'present' | 'unsupport
+           (descriptions(el) || ['rect', 'circle', 'ellipse', 'line', 'polygon', 'polyline', 'path', 'text', 'image'].includes(el.localName)))) {
+         return children.some(el => !descriptions(el)) ? 'present' : 'empty';
+       }
+-      const model = fromSvg(source);
+-      if (toSvg(model) === source) return model.shapes.length ? 'present' : 'empty';
++      if (isWriterSvg(source)) return fromSvg(source).shapes.length ? 'present' : 'empty';
+     }
+   } catch {
+     // Valid XML with an unrecognised or damaged drawing payload.
+@@ -172,7 +182,7 @@ export async function editDrawingResult(host: HTMLElement, source: string | null
+     if (format === 'svg') {
+       initial = fromSvg(source);
+       // The digest omits metadata and comments. Only accept the complete writer output here.
+-      if (toSvg(initial) !== source) throw unsupported();
++      if (!isWriterSvg(source)) throw unsupported();
+     } else if (format === 'inkml') {
+       if (canEditInkTimeline(source)) {
+         const { editInkTimeline } = await import('./ink-timeline-editor');
 diff --git a/src/editor/draw/image-import.ts b/src/editor/draw/image-import.ts
 new file mode 100644
 index 0000000..0869743
@@ -475,6 +524,57 @@ index 0000000..0869743
 +  if (!validDimensions(width, height)) throw new Error('Unsupported image dimensions');
 +  return { href, width, height };
 +}
+diff --git a/src/editor/draw/inkml.ts b/src/editor/draw/inkml.ts
+index 6239ee3..66b26ff 100644
+--- a/src/editor/draw/inkml.ts
++++ b/src/editor/draw/inkml.ts
+@@ -3,8 +3,10 @@
+  * Language): one trace a stroke, its channels X and Y, F (the pressure, from
+  * 0 to 1), and T (milliseconds from the start of the stroke) and OTx, OTy
+  * (the tilt of the pen, in degrees) when the pen gave them; a brush for the
+- * colour, the width and the transparency of each stroke. An InkML file opens
+- * as a drawing of freehand strokes.
++ * colour, the width and the transparency of each stroke, and `highlighter`
++ * set to `true` for a highlighter stroke (MARK-002: drawn below the ink
++ * whatever its place among the traces). An InkML file opens as a drawing of
++ * freehand strokes.
+  *
+  * EMBED-024: a compact ink for a sketch kept in a note: X, Y and F only,
+  * coordinates rounded to 0.1 and pressure to 0.01, without declaration nor
+@@ -25,6 +27,8 @@ const n1 = (v: number): string => String(Math.round(v * 10) / 10);
+ /** How the ink is written: in full (all the channels, two decimals), or compact (EMBED-024). */
+ export interface InkOptions {
+   compact?: boolean;
++  /** MARK-002: mark highlighter traces (on unless told otherwise; off only to recognise files written before). */
++  highlighterMark?: boolean;
+ }
+ 
+ /** The channels a stroke has: its pressure, time and tilt only when there is one value for each point. */
+@@ -72,13 +76,15 @@ function traceValues(s: FreeShape, channels: Channel[], compact: boolean): strin
+ }
+ 
+ /** The ink element of the freehand strokes of a drawing; empty when it has none. */
+-export function inkElement(d: Drawing, { compact = false }: InkOptions = {}): string {
++export function inkElement(d: Drawing, { compact = false, highlighterMark = true }: InkOptions = {}): string {
+   const strokes = d.shapes.filter((s): s is FreeShape => s.kind === 'free' && s.points.length > 0);
+   if (!strokes.length) return '';
+   const brushes = new Map<string, string>();
+   const brushOf = (s: FreeShape): string => {
+     const props = [`<brushProperty name="color" value="${esc(s.stroke ?? '#000000')}"/>`, `<brushProperty name="width" value="${n(s.width ?? 2.5)}"/>`];
+     if (s.opacity !== undefined && s.opacity < 1) props.push(`<brushProperty name="transparency" value="${Math.round((1 - s.opacity) * 255)}"/>`);
++    // MARK-002: a highlighter stroke, composited below the ink whatever its place.
++    if (s.highlight && highlighterMark) props.push('<brushProperty name="highlighter" value="true"/>');
+     const key = props.join('');
+     if (!brushes.has(key)) brushes.set(key, `pwo-brush-${brushes.size + 1}`);
+     return brushes.get(key)!;
+@@ -284,6 +290,7 @@ export function fromInkml(text: string, options: InkReadOptions = {}): Drawing {
+     s.width = parseFloat(prop('width') ?? '') || 2.5;
+     const transparency = parseFloat(prop('transparency') ?? '');
+     if (transparency > 0) s.opacity = round(1 - Math.min(255, transparency) / 255, 1000);
++    if (prop('highlighter') === 'true') s.highlight = true;
+     strokes.push(s);
+   }
+ 
 diff --git a/src/editor/draw/mermaid.ts b/src/editor/draw/mermaid.ts
 new file mode 100644
 index 0000000..0e76867
@@ -590,7 +690,7 @@ index 3128837..c4c0a95 100644
      case 'line':
      case 'free': {
 diff --git a/src/editor/draw/svg.ts b/src/editor/draw/svg.ts
-index a8c1631..c03577c 100644
+index a8c1631..a57e254 100644
 --- a/src/editor/draw/svg.ts
 +++ b/src/editor/draw/svg.ts
 @@ -5,6 +5,7 @@
@@ -611,6 +711,117 @@ index a8c1631..c03577c 100644
      case 'image':
        return `<image${id} x="${n(s.x)}" y="${n(s.y)}" width="${n(s.w)}" height="${n(s.h)}" href="${esc(s.href)}" preserveAspectRatio="none"${s.opacity !== undefined && s.opacity < 1 ? ` opacity="${n(s.opacity)}"` : ''}${s.alt ? ` aria-label="${esc(s.alt)}"` : ''}/>`;
      case 'raw':
+@@ -159,9 +163,52 @@ export function shapeSvg(s: Shape): string {
+   }
+ }
+ 
++/**
++ * MARK-002: whether a shape hides what is under it, so that a highlighter
++ * stroke drawn over it stays above it: a picture, a Mermaid diagram, a part
++ * kept from another SVG, a filled shape.
++ */
++function hidesBelow(s: Shape): boolean {
++  if (s.kind === 'image' || s.kind === 'mermaid' || s.kind === 'raw') return true;
++  if (s.kind === 'rect' || s.kind === 'ellipse' || s.kind === 'path') return !!s.fill && s.fill !== 'none' && s.fill !== 'transparent';
++  return false;
++}
++
++/**
++ * MARK-002: the order shapes are composited in. Highlighter strokes are
++ * drawn below the ink (pen strokes, lines, text, symbols, outlines),
++ * whatever their order in the drawing: each goes down to just above the last
++ * shape before it that hides what is under it (a picture, a filled shape),
++ * so a highlighter never disappears under the picture it marks. Highlighter
++ * strokes keep their order among themselves, and every other shape its
++ * order. The stored order of the shapes is unchanged.
++ */
++export function compositeOrder(shapes: readonly Shape[]): Shape[] {
++  const out: Shape[] = [];
++  let marks: Shape[] = [];
++  let ink: Shape[] = [];
++  for (const s of shapes) {
++    if (s.kind === 'free' && s.highlight) marks.push(s);
++    else if (hidesBelow(s)) {
++      out.push(...marks, ...ink, s);
++      marks = [];
++      ink = [];
++    } else ink.push(s);
++  }
++  out.push(...marks, ...ink);
++  return out;
++}
++
++/**
++ * How a drawing is written: `legacy`, as before MARK-002 composited
++ * highlighters below ink: the shapes in their stored order, and its ink
++ * without the highlighter mark. Only to recognise files written then.
++ */
++export interface WriterOptions { legacy?: boolean }
++
+ /** The shapes, junction dots included, without the svg element. */
+-export function drawingBody(d: Drawing): string {
+-  let out = d.shapes.map(shapeSvg).join('');
++export function drawingBody(d: Drawing, { legacy = false }: WriterOptions = {}): string {
++  let out = (legacy ? d.shapes : compositeOrder(d.shapes)).map(shapeSvg).join('');
+   for (const [x, y] of junctions(d)) out += `<circle cx="${n(x)}" cy="${n(y)}" r="3" fill="${DEFAULT_STROKE}" class="junction"/>`;
+   return out;
+ }
+@@ -170,8 +217,8 @@ const svgOpen = (d: Drawing): string =>
+   `<svg xmlns="${NS}" width="${n(d.width)}" height="${n(d.height)}" viewBox="${n(d.originX ?? 0)} ${n(d.originY ?? 0)} ${n(d.width)} ${n(d.height)}" font-family="sans-serif">`;
+ 
+ /** EMBED-024: what a drawing shows, its title and its shapes, without the editable drawing. */
+-export function pictureSvg(d: Drawing): string {
+-  return `${svgOpen(d)}${d.alt ? `<title>${esc(d.alt)}</title>` : ''}${drawingBody(d)}</svg>`;
++export function pictureSvg(d: Drawing, options: WriterOptions = {}): string {
++  return `${svgOpen(d)}${d.alt ? `<title>${esc(d.alt)}</title>` : ''}${drawingBody(d, options)}</svg>`;
+ }
+ 
+ /**
+@@ -180,22 +227,40 @@ export function pictureSvg(d: Drawing): string {
+  * what it shows (DRAW-026). The editable drawing keeps the strokes too, so a
+  * drawing whose InkML was taken out opens the same.
+  */
+-export function toSvg(d: Drawing): string {
++export function toSvg(d: Drawing, options: WriterOptions = {}): string {
+   const json = esc(JSON.stringify(d));
+   const open = svgOpen(d);
+-  const ink = inkElement(d);
+-  const digest = digestOf(pictureSvg(d));
++  const ink = inkElement(d, { highlighterMark: !options.legacy });
++  const digest = digestOf(pictureSvg(d, options));
+   return (
+     open +
+     (d.alt ? `<title>${esc(d.alt)}</title>` : '') +
+     `<metadata id="${META}">${json}</metadata>` +
+     (ink ? `<metadata id="pwo-ink">${ink}</metadata>` : '') +
+     (digest ? `<metadata id="${DIGEST_ID}">${digest}</metadata>` : '') +
+-    drawingBody(d) +
++    drawingBody(d, options) +
+     '</svg>'
+   );
+ }
+ 
++/**
++ * Whether an SVG is exactly what `toSvg` writes for the drawing it holds, so
++ * that editing it loses nothing: as written now, or as written before
++ * highlighter strokes were composited below ink (MARK-002), when they were
++ * written in their stored order. Such an older file, once edited, is saved
++ * in the new order.
++ */
++export function isWriterSvg(source: string): boolean {
++  let d: Drawing;
++  try {
++    d = fromSvg(source);
++  } catch {
++    return false;
++  }
++  if (toSvg(d) === source) return true;
++  return d.shapes.some((s) => s.kind === 'free' && s.highlight) && toSvg(d, { legacy: true }) === source;
++}
++
+ /** Whether an SVG holds an editable drawing made here. */
+ export function isDrawing(svg: string): boolean {
+   return svg.includes(`<metadata id="${META}">`);
 diff --git a/src/editor/i18n/en.ts b/src/editor/i18n/en.ts
 index 8753f0c..f5d1f13 100644
 --- a/src/editor/i18n/en.ts
@@ -702,10 +913,15 @@ index 26e14c2..8fbdb3f 100644
    'draw.stroke': '线条颜色',
    'draw.fill': '填充',
 diff --git a/src/editor/index.ts b/src/editor/index.ts
-index e1632cb..d25d580 100644
+index e1632cb..5a8c1c3 100644
 --- a/src/editor/index.ts
 +++ b/src/editor/index.ts
-@@ -5,5 +5,9 @@ export { fromSvg, toSvg, pictureSvg } from './draw/svg';
+@@ -1,9 +1,13 @@
+ /// <reference path="./types.d.ts" />
+ export { editDrawing, editDrawingResult, drawingContent, drawingFormat, drawingSvg, drawingStatus } from './draw/embed-api';
+ export { flattenInkTiming } from './draw/flatten-ink';
+-export { fromSvg, toSvg, pictureSvg } from './draw/svg';
++export { fromSvg, toSvg, pictureSvg, isWriterSvg, compositeOrder } from './draw/svg';
  export { fromInkml, toInkml } from './draw/inkml';
  export { emptyDrawing } from './draw/model';
  export type { Drawing, FreeShape, Shape } from './draw/model';
@@ -715,6 +931,70 @@ index e1632cb..d25d580 100644
 +
 +export { passiveMermaidSvg } from './draw/mermaid';
 +export type { MermaidRenderer, MermaidRenderResult } from './draw/mermaid';
+diff --git a/src/inkml.ts b/src/inkml.ts
+index a7f0a9e..95598e6 100644
+--- a/src/inkml.ts
++++ b/src/inkml.ts
+@@ -3,8 +3,10 @@
+  * Language): one trace a stroke, its channels X and Y, F (the pressure, from
+  * 0 to 1), and T (milliseconds from the start of the stroke) and OTx, OTy
+  * (the tilt of the pen, in degrees) when the pen gave them; a brush for the
+- * colour, the width and the transparency of each stroke. An InkML file opens
+- * as a drawing of freehand strokes.
++ * colour, the width and the transparency of each stroke, and `highlighter`
++ * set to `true` for a highlighter stroke (MARK-002: drawn below the ink
++ * whatever its place among the traces). An InkML file opens as a drawing of
++ * freehand strokes.
+  *
+  * EMBED-024: a compact ink for a sketch kept in a note: X, Y and F only,
+  * coordinates rounded to 0.1 and pressure to 0.01, without declaration nor
+@@ -25,6 +27,8 @@ const n1 = (v: number): string => String(Math.round(v * 10) / 10);
+ /** How the ink is written: in full (all the channels, two decimals), or compact (EMBED-024). */
+ export interface InkOptions {
+   compact?: boolean;
++  /** MARK-002: mark highlighter traces (on unless told otherwise; off only to recognise files written before). */
++  highlighterMark?: boolean;
+ }
+ 
+ /** The channels a stroke has: its pressure, time and tilt only when there is one value for each point. */
+@@ -72,13 +76,15 @@ function traceValues(s: FreeShape, channels: Channel[], compact: boolean): strin
+ }
+ 
+ /** The ink element of the freehand strokes of a drawing; empty when it has none. */
+-export function inkElement(d: Drawing, { compact = false }: InkOptions = {}): string {
++export function inkElement(d: Drawing, { compact = false, highlighterMark = true }: InkOptions = {}): string {
+   const strokes = d.shapes.filter((s): s is FreeShape => s.kind === 'free' && s.points.length > 0);
+   if (!strokes.length) return '';
+   const brushes = new Map<string, string>();
+   const brushOf = (s: FreeShape): string => {
+     const props = [`<brushProperty name="color" value="${esc(s.stroke ?? '#000000')}"/>`, `<brushProperty name="width" value="${n(s.width ?? 2.5)}"/>`];
+     if (s.opacity !== undefined && s.opacity < 1) props.push(`<brushProperty name="transparency" value="${Math.round((1 - s.opacity) * 255)}"/>`);
++    // MARK-002: a highlighter stroke, composited below the ink whatever its place.
++    if (s.highlight && highlighterMark) props.push('<brushProperty name="highlighter" value="true"/>');
+     const key = props.join('');
+     if (!brushes.has(key)) brushes.set(key, `pwo-brush-${brushes.size + 1}`);
+     return brushes.get(key)!;
+@@ -284,6 +290,7 @@ export function fromInkml(text: string, options: InkReadOptions = {}): Drawing {
+     s.width = parseFloat(prop('width') ?? '') || 2.5;
+     const transparency = parseFloat(prop('transparency') ?? '');
+     if (transparency > 0) s.opacity = round(1 - Math.min(255, transparency) / 255, 1000);
++    if (prop('highlighter') === 'true') s.highlight = true;
+     strokes.push(s);
+   }
+ 
+diff --git a/src/model.ts b/src/model.ts
+index 2616ba8..9cdc73c 100644
+--- a/src/model.ts
++++ b/src/model.ts
+@@ -2,6 +2,8 @@ export type Pt = [number, number];
+ export interface FreeShape {
+   id: string; kind: 'free'; points: Pt[]; stroke?: string; width?: number; opacity?: number;
+   pressure?: number[]; time?: number[]; timeSession?: number; timeOffset?: number; tilt?: Pt[];
++  /** MARK-002: a highlighter stroke, composited below the ink. */
++  highlight?: boolean;
+ }
+ export interface Drawing { width: number; height: number; originX?: number; originY?: number; grid: number; showGrid?: boolean; shapes: FreeShape[] }
+ export function emptyDrawing(width = 640, height = 400): Drawing { return { width, height, grid: 10, showGrid: true, shapes: [] }; }
 diff --git a/src/paper.ts b/src/paper.ts
 new file mode 100644
 index 0000000..2906bd5
