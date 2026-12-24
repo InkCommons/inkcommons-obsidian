@@ -142,6 +142,26 @@ describe('the maths language model', () => {
 describe('files of a previous revision', () => {
   const old = modelFolder('.obsidian/plugins/inkcommons', PREVIOUS_REVISIONS[0]);
 
+  it.each(PREVIOUS_REVISIONS)('upgrading from %s asks before downloading the changed weights only', async revision => {
+    const previous = modelFolder('.obsidian/plugins/inkcommons', revision);
+    const restore = await pinned('fr', contents, true);
+    try {
+      const { io } = fakeIo(remote, {
+        [`${previous}/model.safetensors`]: bytes('earlier weights'),
+        [`${previous}/model.alphabet.txt`]: bytes('abc'),
+        [`${previous}/lm/fr-4.lm`]: bytes('french lm'),
+        [`${previous}/lm/math-5.lm`]: bytes('maths lm'),
+      });
+      expect(await missingModelFiles(io, folder, 'fr', true)).toEqual([MODEL_FILES.weights]);
+      await expect(loadModelFiles(io, folder, 'fr', false, true)).rejects.toThrow(/Missing/);
+      expect(io.download).not.toHaveBeenCalled();
+      const model = await loadModelFiles(io, folder, 'fr', true, true);
+      expect(io.download).toHaveBeenCalledExactlyOnceWith(modelUrl(MODEL_FILES.weights));
+      expect(new TextDecoder().decode(model.weights)).toBe('weights');
+      expect(await missingModelFiles(io, folder, 'fr', true)).toEqual([]);
+    } finally { restore(); }
+  });
+
   it('moves identical files to the current folder instead of downloading them', async () => {
     const restore = await pinned('fr', contents);
     try {
