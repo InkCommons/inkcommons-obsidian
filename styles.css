@@ -454,6 +454,7 @@
 }
 
 /* About window (UI-012) */
+.inkcommons-editor-host .mono { font-family: var(--font-monospace), SFMono-Regular, Menlo, monospace; }
 
 /* Version and build next to the name (UI-013) */
 
