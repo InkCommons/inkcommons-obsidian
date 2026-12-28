@@ -22,7 +22,12 @@ export function mathJaxRenderer(api: MathJaxApi): NonNullable<FormulaHost['rende
       await api.loadMathJax();
       if (signal.aborted) return { status: 'failed', message: 'Cancelled.' };
       const rendered = api.renderMath(latex, true);
-      if (rendered.querySelector('mjx-merror, [data-mjx-error]')) return { status: 'failed', message: 'MathJax could not render this LaTeX.' };
+      const error = rendered.querySelector('mjx-merror, [data-mjx-error]');
+      if (error) {
+        // MathJax names the problem, for instance an undefined control sequence.
+        const detail = (error.getAttribute('data-mjx-error') ?? error.getAttribute('title') ?? '').trim();
+        return { status: 'failed', message: `MathJax could not render this LaTeX${detail ? `: ${detail}` : ''}.` };
+      }
       await api.finishRenderMath();
       if (signal.aborted) return { status: 'failed', message: 'Cancelled.' };
       const source = rendered.ownerDocument;

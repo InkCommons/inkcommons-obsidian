@@ -22,18 +22,26 @@ vi.mock('obsidian', () => {
     open() { Modal.document.body.append(this.containerEl); Modal.open.push(this); (this as any).onOpen(); }
     close() { if (!Modal.open.includes(this)) return; Modal.open.splice(Modal.open.indexOf(this), 1); (this as any).onClose(); this.containerEl.remove(); }
   }
-  return { Modal };
+  class TFile { constructor(public path: string) {} }
+  class MarkdownView { file: TFile | null = null; containerEl!: HTMLElement; editor: unknown; }
+  return { Modal, MarkdownView, TFile };
 });
 
 const { FormulaReading } = await import('../src/formula/reading');
 const { FormulaDownloadModal, FormulaModal } = await import('../src/formula/modal');
 const { mathJaxRenderer } = await import('../src/formula/render');
+const { blockAnchor, formulaInsertion, insertFormula, latexProblem, linkAnchor } = await import('../src/formula/insert');
+const { ObsidianFormulaNotes } = await import('../src/formula/notes');
 const { Modal } = await import('obsidian') as unknown as { Modal: { document: Document; open: { close(): void; contentEl: HTMLElement; ready?: Promise<unknown> }[] } };
 
 beforeAll(() => {
   const proto = HTMLElement.prototype as any;
   proto.createDiv = function(cls?: string) { const el = this.ownerDocument.createElement('div'); if (cls) el.className = cls; this.appendChild(el); return el; };
-  proto.createEl = function(tag: string, options: any = {}) { const el = this.ownerDocument.createElement(tag); if (options.text) el.textContent = options.text; if (options.cls) el.className = options.cls; if (options.href) el.setAttribute('href', options.href); this.appendChild(el); return el; };
+  proto.createEl = function(tag: string, options: any = {}) {
+    const el = this.ownerDocument.createElement(tag); if (options.text) el.textContent = options.text; if (options.cls) el.className = options.cls; if (options.href) el.setAttribute('href', options.href);
+    for (const [name, value] of Object.entries(options.attr ?? {})) el.setAttribute(name, String(value));
+    this.appendChild(el); return el;
+  };
   proto.empty = function() { this.replaceChildren(); };
   proto.setText = function(text: string) { this.textContent = text; };
   proto.addClass = function(cls: string) { this.classList.add(cls); };
@@ -96,7 +104,8 @@ function fakeMathJax(unknown: string[] = ['\\Omega']) {
     renderMath: vi.fn((latex: string) => {
       const el = document.createElement('mjx-container');
       el.textContent = `rendered ${latex}`;
-      if (unknown.some(command => latex.includes(command))) el.append(document.createElement('mjx-merror'));
+      const command = unknown.find(name => latex.includes(name));
+      if (command) { const error = document.createElement('mjx-merror'); error.setAttribute('data-mjx-error', `Undefined control sequence ${command}`); el.append(error); }
       return el;
     }),
     finishRenderMath: vi.fn(async () => {
@@ -107,7 +116,33 @@ function fakeMathJax(unknown: string[] = ['\\Omega']) {
   };
 }
 
-function setup(options: { strokes?: number; confirm?: boolean; files?: Map<string, Uint8Array>; mathJax?: ReturnType<typeof fakeMathJax> } = {}) {
+/** The note with two identical links to the sketch. */
+const NOTE = 'Intro\n![[formula.inkml]]\nMiddle\n![[formula.inkml]]\nEnd';
+const LINK = '![[formula.inkml]]';
+
+/** A note open in an editor: every change, Undo included, gets a new revision. */
+function fakeNotes(initial: string) {
+  const state = { text: initial, revision: 0 };
+  const listeners = new Set<() => void>();
+  const history: string[] = [];
+  const changed = () => { state.revision++; for (const listener of [...listeners]) listener(); };
+  return {
+    state,
+    revision: vi.fn((_path: string) => state.revision),
+    watch: vi.fn((_path: string, listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; }),
+    insert: vi.fn(async (_path: string, expected: string, at: number, text: string): Promise<'inserted' | 'conflict'> => {
+      if (state.text !== expected) return 'conflict';
+      history.push(state.text); state.text = state.text.slice(0, at) + text + state.text.slice(at); changed();
+      return 'inserted';
+    }),
+    /** A change by the writer or another program. */
+    edit(text: string) { history.push(state.text); state.text = text; changed(); },
+    /** The editor's Undo. */
+    undo() { state.text = history.pop()!; changed(); },
+  };
+}
+
+function setup(options: { strokes?: number; confirm?: boolean; files?: Map<string, Uint8Array>; mathJax?: ReturnType<typeof fakeMathJax>; note?: string } = {}) {
   const files = options.files ?? new Map<string, Uint8Array>();
   const contents = new Map<string, string>([['ink/formula.inkml', inkml(options.strokes ?? 3)]]);
   const download = vi.fn(async (url: string) => bytesOf(url.slice(url.lastIndexOf('/') + 1).replace('.bin', '')).slice().buffer);
@@ -125,16 +160,23 @@ function setup(options: { strokes?: number; confirm?: boolean; files?: Map<strin
   const confirm = vi.fn(async (_files: readonly FormulaArtifact[], _model: FormulaModel) => options.confirm ?? true);
   const mathJax = options.mathJax ?? fakeMathJax();
   const sessions: FormulaSession[] = [];
+  const notes = fakeNotes(options.note ?? NOTE);
+  const vault = { id: 'vault' };
   let reading!: InstanceType<typeof FormulaReading>;
   reading = new FormulaReading({
-    io, folder: '.obsidian/plugins/inkcommons', vaultId: () => 'vault', noteExists: path => path === 'notes/note.md',
-    renderFormula: mathJaxRenderer(mathJax),
+    io, folder: '.obsidian/plugins/inkcommons', vaultId: () => vault.id, noteExists: path => path === 'notes/note.md',
+    renderFormula: mathJaxRenderer(mathJax), notes,
     confirmDownload: confirm, progress: () => {}, notice: text => notices.push(text),
-    show: session => { sessions.push(session); new FormulaModal({} as never, session, reading.model).open(); },
+    show: (session, view) => { sessions.push(session); const shown = new FormulaModal({} as never, session, reading.model, view); shown.open(); return shown; },
     model, runtime,
   });
-  const occurrence = (path = 'ink/formula.inkml') => reading.occurrence('notes/note.md', async () => ({ id: path, path, content: contents.get(path)! }));
-  return { reading, io, files, contents, download, recognize, runtime, notices, confirm, mathJax, sessions, occurrence };
+  /** The `index`th link to the sketch in the note: located in the note's current text, as the metadata cache does. */
+  const occurrence = (path = 'ink/formula.inkml', index = 0) => reading.occurrence('notes/note.md', async () => ({ id: path, path, content: contents.get(path)! }), async () => {
+    let from = -1;
+    for (let i = 0; i <= index; i++) from = notes.state.text.indexOf(LINK, from + 1);
+    return linkAnchor('notes/note.md', notes.state.text, from, from + LINK.length, LINK);
+  });
+  return { reading, io, files, contents, download, recognize, runtime, notices, confirm, mathJax, sessions, occurrence, notes, vault };
 }
 const modal = () => Modal.open.at(-1)!;
 const within = () => modal().contentEl;
@@ -147,7 +189,8 @@ beforeEach(() => {
   vi.stubGlobal('XMLHttpRequest', vi.fn(() => { throw new Error('Network disabled in tests.'); }));
 });
 afterEach(() => {
-  for (const open of [...Modal.open]) open.close();
+  // A first close cancels an open LaTeX editor, the second closes the reading.
+  for (const open of [...Modal.open]) { open.close(); open.close(); }
   Modal.document = document;
   document.body.className = '';
   document.body.replaceChildren();
@@ -362,5 +405,369 @@ describe('sessions', () => {
     const one = f.reading.read(f.occurrence());
     expect(await f.reading.read(f.occurrence())).toEqual({ status: 'busy' });
     expect((await one).status).toBe('ready');
+  });
+});
+
+const editButton = () => within().querySelector<HTMLButtonElement>('.inkcommons-formula-edit button')!;
+const field = () => Modal.open.at(-1)?.contentEl.querySelector<HTMLTextAreaElement>('.inkcommons-formula-field') ?? null;
+const editorButton = (text: string) => [...within().querySelectorAll<HTMLButtonElement>('.inkcommons-formula-editor button')].find(b => b.textContent === text)!;
+const editStatus = () => within().querySelector('.inkcommons-formula-edit-status')!.textContent;
+const type = (latex: string) => { const f = field()!; f.value = latex; f.dispatchEvent(new Event('input', { bubbles: true })); };
+const DRAWING = inkml(3);
+
+describe.each([
+  { name: 'desktop', mobile: false },
+  { name: 'mobile', mobile: true },
+])('Edit LaTeX on $name', ({ mobile }) => {
+  /** Activates a control by touch on mobile and from the keyboard on desktop. */
+  const press = (button: HTMLButtonElement) => {
+    expect(button.disabled).toBe(false);
+    if (mobile) for (const type of ['pointerdown', 'pointerup']) button.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true }), { pointerType: 'touch' }));
+    else button.focus();
+    button.click();
+  };
+  /** Accepts with the Insert button by touch, with Ctrl+Enter from the keyboard. */
+  const accept = () => {
+    if (mobile) press(editorButton('Insert'));
+    else field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+  };
+  const openEditor = async () => {
+    press(editButton());
+    await vi.waitFor(() => expect(field()).not.toBeNull());
+    return field()!;
+  };
+  beforeEach(() => { if (mobile) document.body.classList.add('is-mobile'); });
+
+  it('inserts the corrected reading after the occurrence it was read from, of two identical ones', async () => {
+    const f = setup();
+    await f.reading.read(f.occurrence('ink/formula.inkml', 1));
+    await modal().ready;
+    press(buttons('symbols')[2]); press(buttons('alternatives')[0]);
+    const latex = await openEditor();
+    expect(latex.value).toBe('\\frac { a } { 6 }');
+    expect(latex.ownerDocument.activeElement).toBe(latex);
+    await vi.waitFor(() => expect(within().querySelector('.inkcommons-formula-editor-preview mjx-container')!.textContent).toBe('rendered \\frac { a } { 6 }'));
+    expect(within().querySelector('.inkcommons-formula-hint')!.textContent).toContain('$$…$$');
+    accept();
+    await vi.waitFor(() => expect(f.notices).toContain('Equation inserted in the note.'));
+    expect(f.notes.state.text).toBe('Intro\n![[formula.inkml]]\nMiddle\n![[formula.inkml]]\n\n$$\n\\frac { a } { 6 }\n$$\n\nEnd');
+    expect(f.notes.insert).toHaveBeenCalledOnce();
+    // The reading ends with its insertion; the drawing is unchanged.
+    expect(f.sessions[0].closed).toBe(true);
+    expect(Modal.open).toHaveLength(0);
+    expect(f.contents.get('ink/formula.inkml')).toBe(DRAWING);
+  });
+
+  it('inserts edited LaTeX that MathJax cannot render as text, with a readable error and no stroke links', async () => {
+    const f = setup();
+    await f.reading.read(f.occurrence());
+    await modal().ready;
+    const edit = f.sessions[0].edit();
+    await vi.waitFor(() => expect(field()).not.toBeNull());
+    type('\\Omega + \\frac{a}{b}');
+    await vi.waitFor(() => expect(within().querySelector('.inkcommons-formula-editor-preview')!.textContent).toContain('MathJax could not render this LaTeX: Undefined control sequence \\Omega. It can still be inserted as typed.'));
+    expect(within().querySelector('.inkcommons-formula-editor-preview code')!.textContent).toBe('\\Omega + \\frac{a}{b}');
+    accept();
+    const result = await edit;
+    expect(result).toMatchObject({ status: 'inserted', formula: { kind: 'math-edit', latex: '\\Omega + \\frac{a}{b}', origin: 'edited', symbols: [] } });
+    expect(f.notes.state.text).toBe('Intro\n![[formula.inkml]]\n\n$$\n\\Omega + \\frac{a}{b}\n$$\n\nMiddle\n![[formula.inkml]]\nEnd');
+    expect(f.contents.get('ink/formula.inkml')).toBe(DRAWING);
+  });
+
+  it('links the strokes of an unchanged reading only', async () => {
+    const f = setup();
+    await f.reading.read(f.occurrence());
+    const edit = f.sessions[0].edit();
+    await vi.waitFor(() => expect(field()).not.toBeNull());
+    accept();
+    expect(await edit).toMatchObject({ status: 'inserted', formula: { origin: 'recognition', symbols: [{ label: '-' }, { label: 'a' }, { label: 'b' }] } });
+  });
+
+  it.each([
+    ['the Cancel button', () => press(editorButton('Cancel')), 'Editing cancelled. Nothing was inserted.'],
+    ['Escape', () => field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), 'Editing cancelled. Nothing was inserted.'],
+    ['closing the dialog once', () => modal().close(), 'Editing cancelled. Nothing was inserted.'],
+    ['focus moving to another control', () => field()!.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: within().querySelector('button[aria-label="Undo correction"]') })), 'Editing ended when the focus left the editor. Nothing was inserted.'],
+    ['the window losing focus', () => window.dispatchEvent(new FocusEvent('blur')), 'Editing ended when the window lost focus. Nothing was inserted.'],
+  ])('cancels on %s without inserting or clearing ink, and can edit again', async (_name, cancel, message) => {
+    const f = setup();
+    await f.reading.read(f.occurrence());
+    await modal().ready;
+    await openEditor();
+    type('x^2');
+    cancel();
+    await vi.waitFor(() => expect(editStatus()).toBe(message));
+    expect(field()).toBeNull();
+    expect(f.notes.insert).not.toHaveBeenCalled();
+    expect(f.notes.state.text).toBe(NOTE);
+    expect(f.contents.get('ink/formula.inkml')).toBe(DRAWING);
+    expect(within().querySelectorAll('polyline.inkcommons-formula-stroke')).toHaveLength(3);
+    expect(f.sessions[0].closed).toBe(false);
+    // Edit again: the field starts from the reading, not from the cancelled text.
+    expect((await openEditor()).value).toBe('\\frac { a } { b }');
+    accept();
+    await vi.waitFor(() => expect(f.notes.insert).toHaveBeenCalledOnce());
+  });
+
+  it('really focuses another control to cancel', async () => {
+    const f = setup();
+    await f.reading.read(f.occurrence());
+    await openEditor();
+    // Inside the editor, focus may move freely.
+    editorButton('Insert').focus();
+    expect(field()).not.toBeNull();
+    const undo = within().querySelector<HTMLButtonElement>('button[aria-label="Undo correction"]')!;
+    undo.focus();
+    expect(undo.ownerDocument.activeElement).toBe(undo);
+    await vi.waitFor(() => expect(editStatus()).toBe('Editing ended when the focus left the editor. Nothing was inserted.'));
+    expect(f.notes.insert).not.toHaveBeenCalled();
+  });
+
+  it('cancels when the note changes during the edit, and refuses the stale reading after', async () => {
+    const f = setup();
+    await f.reading.read(f.occurrence());
+    await openEditor();
+    f.notes.edit(`${NOTE}\nmore`);
+    await vi.waitFor(() => expect(editStatus()).toBe('The note changed. Nothing was inserted.'));
+    expect(f.notes.insert).not.toHaveBeenCalled();
+    press(editButton());
+    await vi.waitFor(() => expect(f.notices.at(-1)).toBe('The note changed since the formula was read. Nothing was inserted.'));
+    expect(field()).toBeNull();
+    expect(f.notes.state.text).toBe(`${NOTE}\nmore`);
+    expect(f.sessions[0].closed).toBe(true);
+  });
+
+  it('refuses a stale note revision even when Undo restored the same text', async () => {
+    const f = setup();
+    await f.reading.read(f.occurrence());
+    f.notes.edit('Changed'); f.notes.undo();
+    expect(f.notes.state.text).toBe(NOTE);
+    expect(await f.sessions[0].edit()).toEqual({ status: 'conflict', message: 'The note changed since the formula was read.' });
+    expect(f.notes.insert).not.toHaveBeenCalled();
+    expect(field()).toBeNull();
+  });
+
+  it('inserts nothing when the vault changes', async () => {
+    const f = setup();
+    await f.reading.read(f.occurrence());
+    const edit = f.sessions[0].edit();
+    await vi.waitFor(() => expect(field()).not.toBeNull());
+    f.vault.id = 'other vault';
+    accept();
+    expect(await edit).toEqual({ status: 'conflict', message: 'The vault changed.' });
+    expect(f.notes.insert).not.toHaveBeenCalled();
+    expect(f.notes.state.text).toBe(NOTE);
+  });
+
+  it('inserts nothing when the drawing changes during the edit', async () => {
+    const f = setup();
+    await f.reading.read(f.occurrence());
+    const edit = f.sessions[0].edit();
+    await vi.waitFor(() => expect(field()).not.toBeNull());
+    f.contents.set('ink/formula.inkml', inkml(4));
+    accept();
+    expect(await edit).toEqual({ status: 'stale', reason: 'revision' });
+    expect(f.notes.insert).not.toHaveBeenCalled();
+  });
+
+  it('inserts nothing after the correction is undone during the edit', async () => {
+    const f = setup();
+    await f.reading.read(f.occurrence());
+    await modal().ready;
+    press(buttons('symbols')[2]); press(buttons('alternatives')[0]);
+    const edit = f.sessions[0].edit();
+    await vi.waitFor(() => expect(field()!.value).toBe('\\frac { a } { 6 }'));
+    // The editor shows the corrected reading: undoing the correction ends its hand-off.
+    f.sessions[0].undo();
+    accept();
+    expect(await edit).toEqual({ status: 'stale', reason: 'superseded' });
+    expect(f.notes.insert).not.toHaveBeenCalled();
+  });
+
+  it('inserts once, never retries an uncertain insertion, and reopens with a new reading', async () => {
+    const f = setup();
+    const occurrence = f.occurrence();
+    await f.reading.read(occurrence);
+    f.notes.insert.mockImplementationOnce(async () => { throw new Error('Disk full.'); });
+    const edit = f.sessions[0].edit();
+    await vi.waitFor(() => expect(field()).not.toBeNull());
+    accept();
+    expect(await edit).toMatchObject({ status: 'unknown', operation: 'insert-formula', message: 'Disk full.' });
+    expect(f.notes.insert).toHaveBeenCalledOnce();
+    expect(f.sessions[0].closed).toBe(true);
+    expect(await f.sessions[0].edit()).toEqual({ status: 'stale', reason: 'cancelled' });
+    expect(f.notes.insert).toHaveBeenCalledOnce();
+    // Reopen: a new reading of the same occurrence, located in the current note.
+    await f.reading.read(occurrence);
+    expect(f.sessions[1].reading().latex).toBe('\\frac { a } { b }');
+    const again = f.sessions[1].edit();
+    await vi.waitFor(() => expect(field()).not.toBeNull());
+    accept();
+    expect((await again).status).toBe('inserted');
+    expect(f.notes.state.text).toBe('Intro\n![[formula.inkml]]\n\n$$\n\\frac { a } { b }\n$$\n\nMiddle\n![[formula.inkml]]\nEnd');
+    // Undo in the note reverts the insertion as one change.
+    f.notes.undo();
+    expect(f.notes.state.text).toBe(NOTE);
+  });
+
+  it('refuses LaTeX with dollar signs or no LaTeX at all', async () => {
+    const f = setup();
+    await f.reading.read(f.occurrence());
+    await openEditor();
+    type('$x$');
+    await vi.waitFor(() => expect(within().querySelector('.inkcommons-formula-editor > .inkcommons-formula-problem')!.textContent).toBe('Remove the $ signs: InkCommons adds the equation delimiters.'));
+    expect(editorButton('Insert').disabled).toBe(true);
+    type('   ');
+    await vi.waitFor(() => expect(within().querySelector('.inkcommons-formula-editor > .inkcommons-formula-problem')!.textContent).toBe('Enter the LaTeX of the equation.'));
+    field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+    expect(field()).not.toBeNull();
+    expect(f.notes.insert).not.toHaveBeenCalled();
+  });
+});
+
+describe('Edit LaTeX', () => {
+  it('opens in a popout window with its MathJax preview there', async () => {
+    const popout = document.implementation.createHTMLDocument('popout');
+    Modal.document = popout;
+    const f = setup();
+    await f.reading.read(f.occurrence());
+    within().querySelector<HTMLButtonElement>('.inkcommons-formula-edit button')!.click();
+    await vi.waitFor(() => expect(popout.querySelector('.inkcommons-formula-editor-preview mjx-container')).not.toBeNull());
+    expect(popout.querySelector('.inkcommons-formula-field')!.ownerDocument).toBe(popout);
+    expect(document.querySelector('.inkcommons-formula-field')).toBeNull();
+  });
+
+  it('is unavailable when the occurrence cannot be located', async () => {
+    const f = setup({ note: 'No link here' });
+    await f.reading.read(f.occurrence());
+    expect(editButton().disabled).toBe(true);
+    expect(editButton().title).toContain('cannot be located');
+    expect(await f.sessions[0].edit()).toEqual({ status: 'cancelled' });
+    expect(f.notes.insert).not.toHaveBeenCalled();
+  });
+
+  it('closes the editor and the reading when the plugin unloads', async () => {
+    const f = setup();
+    await f.reading.read(f.occurrence());
+    const edit = f.sessions[0].edit();
+    await vi.waitFor(() => expect(field()).not.toBeNull());
+    f.reading.dispose();
+    expect((await edit).status).toMatch(/cancelled|stale/);
+    expect(Modal.open).toHaveLength(0);
+    expect(f.notes.insert).not.toHaveBeenCalled();
+  });
+});
+
+describe('equation format', () => {
+  const at = (text: string, original: string, index = 0) => { let from = -1; for (let i = 0; i <= index; i++) from = text.indexOf(original, from + 1); return linkAnchor('n.md', text, from, from + original.length, original); };
+  it('puts a display equation on its own lines after a sketch alone on its line', () => {
+    const text = '![[a.inkml]]';
+    expect(insertFormula(text, at(text, '![[a.inkml]]'), 'x^2\n\n+ 1')).toBe('![[a.inkml]]\n\n$$\nx^2\n+ 1\n$$');
+    const followed = 'A\n[a](a.inkml)\n\nB';
+    expect(insertFormula(followed, at(followed, '[a](a.inkml)'), 'x')).toBe('A\n[a](a.inkml)\n\n$$\nx\n$$\n\nB');
+  });
+  it('keeps a block quote or callout around the equation', () => {
+    const text = '> [!note]\n> ![[a.inkml]]\n> after';
+    expect(insertFormula(text, at(text, '![[a.inkml]]'), 'x')).toBe('> [!note]\n> ![[a.inkml]]\n>\n> $$\n> x\n> $$\n>\n> after');
+  });
+  it('puts an inline equation after a sketch within a line', () => {
+    const text = 'See [a](a.inkml), then [a](a.inkml)then.';
+    expect(insertFormula(text, at(text, '[a](a.inkml)'), ' x \n+ 1 ')).toBe('See [a](a.inkml) $x + 1$, then [a](a.inkml)then.');
+    expect(insertFormula(text, at(text, '[a](a.inkml)', 1), 'x')).toBe('See [a](a.inkml), then [a](a.inkml) $x$ then.');
+  });
+  it('puts a display equation after a whole block, and refuses a block that changed', () => {
+    const text = 'A\n```inkml\n<ink/>\n```\nB';
+    expect(insertFormula(text, blockAnchor('n.md', text, 1, 3, text), 'x')).toBe('A\n```inkml\n<ink/>\n```\n\n$$\nx\n$$\n\nB');
+    expect(() => blockAnchor('n.md', text, 1, 3, 'A\n```inkml\n<ink></ink>\n```\nB')).toThrow('The note changed');
+  });
+  it('inserts only into the text the occurrence was located in', () => {
+    const text = '![[a.inkml]]', anchor = at(text, text);
+    expect(() => insertFormula(`x${text}`, anchor, 'x')).toThrow('The note changed.');
+    expect(() => linkAnchor('n.md', text, 1, 5, text)).toThrow('Cannot locate');
+  });
+  it('accepts escaped dollar signs only', () => {
+    expect(latexProblem('\\$5')).toBeNull();
+    expect(latexProblem('\\\\$')).not.toBeNull();
+    expect(latexProblem('a$')).not.toBeNull();
+  });
+});
+
+describe('notes in Obsidian', () => {
+  const obsidian = () => import('obsidian') as unknown as Promise<{ MarkdownView: new () => any; TFile: new (path: string) => any }>;
+  /** A vault with one note, open in an editor or not. */
+  async function vault(initial: string, open: boolean) {
+    const { MarkdownView, TFile } = await obsidian();
+    const file = new TFile('notes/note.md');
+    const handlers: Record<string, (...args: any[]) => void> = {};
+    const on = (name: string, callback: (...args: any[]) => void) => { handlers[name] = callback; return {}; };
+    const history: string[] = [];
+    const editor = {
+      text: initial,
+      getValue: () => editor.text,
+      offsetToPos: (offset: number) => { const before = editor.text.slice(0, offset).split('\n'); return { line: before.length - 1, ch: before.at(-1)!.length }; },
+      replaceRange: vi.fn((text: string, from: { line: number; ch: number }) => {
+        const offset = editor.text.split('\n').slice(0, from.line).reduce((sum, line) => sum + line.length + 1, 0) + from.ch;
+        history.push(editor.text); editor.text = editor.text.slice(0, offset) + text + editor.text.slice(offset);
+        handlers['editor-change'](editor, { file });
+      }),
+      undo: () => { editor.text = history.pop()!; handlers['editor-change'](editor, { file }); },
+    };
+    const element = document.createElement('div');
+    const other = Object.assign(new MarkdownView(), { file, editor: { getValue: () => 'stale copy' }, containerEl: document.createElement('div') });
+    const view = Object.assign(new MarkdownView(), { file, editor, containerEl: document.createElement('div') });
+    view.containerEl.append(element);
+    const disk = { text: initial };
+    const app = {
+      workspace: { on, getLeavesOfType: () => open ? [{ view: other }, { view }] : [] },
+      vault: {
+        on, getAbstractFileByPath: (path: string) => path === file.path ? file : null, read: vi.fn(async () => disk.text),
+        process: vi.fn(async (_file: unknown, change: (text: string) => string) => { disk.text = change(disk.text); return disk.text; }),
+      },
+    };
+    const notes = new ObsidianFormulaNotes(app as never);
+    expect(notes.events()).toHaveLength(4);
+    return { notes, editor, disk, app, handlers, file, element };
+  }
+
+  it('insert through the editor that shows the sketch, as one change that Undo reverts', async () => {
+    const v = await vault(NOTE, true);
+    expect(await v.notes.read('notes/note.md', v.element)).toBe(NOTE);
+    const anchor = linkAnchor('notes/note.md', NOTE, NOTE.lastIndexOf(LINK), NOTE.lastIndexOf(LINK) + LINK.length, LINK);
+    const before = v.notes.revision('notes/note.md');
+    const { at, text } = formulaInsertion(NOTE, anchor, 'x');
+    expect(await v.notes.insert('notes/note.md', NOTE, at, text, v.element)).toBe('inserted');
+    expect(v.editor.replaceRange).toHaveBeenCalledOnce();
+    expect(v.editor.text).toBe(insertFormula(NOTE, anchor, 'x'));
+    expect(v.app.vault.process).not.toHaveBeenCalled();
+    expect(v.notes.revision('notes/note.md')).toBe(before + 1);
+    v.editor.undo();
+    expect(v.editor.text).toBe(NOTE);
+    // Undo is a change too: a hand-off made before it is stale.
+    expect(v.notes.revision('notes/note.md')).toBe(before + 2);
+    // The editor's own save is not a change; the editor already counted it.
+    v.handlers.modify(v.file);
+    expect(v.notes.revision('notes/note.md')).toBe(before + 2);
+    // A changed editor is never written.
+    expect(await v.notes.insert('notes/note.md', 'other text', 0, 'x', v.element)).toBe('conflict');
+    expect(v.editor.text).toBe(NOTE);
+  });
+
+  it('rewrite a closed note only if it still holds the expected text', async () => {
+    const v = await vault(NOTE, false);
+    const listener = vi.fn();
+    const unwatch = v.notes.watch('notes/note.md', listener);
+    expect(await v.notes.read('notes/note.md')).toBe(NOTE);
+    expect(await v.notes.insert('notes/note.md', NOTE, 5, '!')).toBe('inserted');
+    expect(v.disk.text).toBe(`Intro!${NOTE.slice(5)}`);
+    expect(await v.notes.insert('notes/note.md', NOTE, 5, '!')).toBe('conflict');
+    expect(v.disk.text).toBe(`Intro!${NOTE.slice(5)}`);
+    v.handlers.modify(v.file); v.handlers.rename({ path: 'notes/moved.md' }, 'notes/note.md'); v.handlers.delete({ path: 'notes/note.md' });
+    expect(v.notes.revision('notes/note.md')).toBe(3);
+    expect(listener).toHaveBeenCalledTimes(3);
+    unwatch();
+    // A failed write may have happened: it is reported as unknown, never as a conflict.
+    v.app.vault.process.mockRejectedValueOnce(new Error('Disk full.'));
+    await expect(v.notes.insert('notes/note.md', v.disk.text, 0, 'x')).rejects.toThrow('Disk full.');
+    expect(await v.notes.insert('notes/gone.md', '', 0, 'x')).toBe('conflict');
   });
 });

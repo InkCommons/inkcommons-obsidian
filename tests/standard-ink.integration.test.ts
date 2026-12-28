@@ -224,7 +224,8 @@ describe('standard InkML references', () => {
     const raw = '[[pressure-demo.inkml]]', text = `First ${raw}\nSecond ${raw}`;
     const app = {
       vault: { getAbstractFileByPath: (path: string) => path === note.path ? note : file, read: vi.fn(async (value: any) => value === note ? text : xml), getName: () => 'vault', adapter: {}, configDir: '.obsidian' },
-      metadataCache: { getFileCache: () => ({ links: [] }), getFirstLinkpathDest: () => file },
+      metadataCache: { getFileCache: () => ({ links: [0, 1].map(line => { const offset = line ? text.lastIndexOf(raw) : text.indexOf(raw); return { link: file.name, original: raw, position: { start: { offset, line }, end: { offset: offset + raw.length, line } } }; }) }), getFirstLinkpathDest: () => file },
+      workspace: { getLeavesOfType: () => [] },
     };
     const plugin = new Plugin(app as any, {} as any) as any; await plugin.onload();
     plugin.manifest = { id: 'inkcommons', dir: '.obsidian/plugins/inkcommons' };
@@ -246,6 +247,11 @@ describe('standard InkML references', () => {
     expect(again).toBe(second);
     expect(first.notePath).toBe(note.path);
     expect(await second.read()).toEqual({ id: file.path, path: file.path, content: xml });
+    // Each token knows where its link stands in the note, to insert an accepted equation after it.
+    expect(await first.locate!()).toMatchObject({ notePath: note.path, from: text.indexOf(raw), to: text.indexOf(raw) + raw.length, layout: 'inline', snapshot: text });
+    expect(await second.locate!()).toMatchObject({ from: text.lastIndexOf(raw), layout: 'inline' });
+    expect(first.element).not.toBe(second.element);
+    expect(section.contains(second.element!)).toBe(true);
     read.mockRestore();
     plugin.onunload();
   });

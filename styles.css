@@ -103,8 +103,23 @@
 .inkcommons-formula button[aria-pressed='true'] { outline: 2px solid var(--interactive-accent); }
 .inkcommons-formula button.is-corrected { font-style: italic; }
 .is-mobile .inkcommons-formula button, .is-mobile .inkcommons-formula select { min-width: 44px; min-height: 44px; }
+/* Edit LaTeX: a plain LaTeX field below the reading, with its MathJax preview. The modal has its
+   own labelled Edit LaTeX button, so the shared preview's icon for the same action is hidden. */
+.inkcommons-formula-modal .inkcommons-formula-actions button[aria-label='Edit equation'] { display: none; }
+.inkcommons-formula-edit, .inkcommons-formula-editor-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5em; margin-top: 0.5em; }
+.inkcommons-formula-edit-status { margin: 0.3em 0 0; color: var(--text-muted); }
+.inkcommons-formula-edit-status:empty { display: none; }
+.inkcommons-formula-editor { display: flex; flex-direction: column; gap: 0.4em; margin-top: 0.5em; }
+.inkcommons-formula-editor .inkcommons-formula-field { width: 100%; min-height: 4.5em; font-family: var(--font-monospace); resize: vertical; }
+.inkcommons-formula-editor .inkcommons-formula-hint { margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); }
+.inkcommons-formula-editor-preview { min-height: 2.5em; padding: 0.4em; overflow-x: auto; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); }
+.inkcommons-formula-editor-preview .inkcommons-formula-latex { white-space: pre-wrap; user-select: text; }
+.inkcommons-formula-problem { margin: 0; color: var(--text-error); }
+.inkcommons-formula-problem:empty { display: none; }
+.is-mobile .inkcommons-formula-edit button, .is-mobile .inkcommons-formula-editor button { min-height: 44px; }
 @media (pointer: coarse) {
   .inkcommons-formula button, .inkcommons-formula select { min-width: 44px; min-height: 44px; }
+  .inkcommons-formula-edit button, .inkcommons-formula-editor button { min-height: 44px; }
 }
 
 /* Hide only ranges with a successfully painted local equivalent. */

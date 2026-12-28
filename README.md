@@ -103,7 +103,27 @@ Turn on **Formula reading (experimental)** in **Settings → InkCommons → Hand
 - each symbol is a button: choose one to highlight its strokes and see the reader's alternatives for it, then pick an alternative to correct the symbol. The rendering follows; **Undo correction** steps back. Strokes that belong to no symbol are dashed. When the reader found several readings, choose another one from the list;
 - the buttons and the list work with the keyboard and with touch; touch screens get larger buttons.
 
-The reading stays in memory: nothing is written to the sketch or the note, and closing the window drops it. Reopening reads the sketch again. The model reads the 118 symbols of the `inkcommons-math/1` vocabulary only; a reading in another vocabulary is reported as unsupported. This is a research preview: check the reading. Editing the reading in an equation editor and inserting it in the note are not available yet.
+The reading stays in memory: nothing is written to the sketch, nothing is written to the note unless you insert it, and closing the window drops it. Reopening reads the sketch again. The model reads the 118 symbols of the `inkcommons-math/1` vocabulary only; a reading in another vocabulary is reported as unsupported. This is a research preview: check the reading.
+
+### Edit and insert the equation
+
+Choose **Edit LaTeX** below the reading. A LaTeX field opens, filled with the selected reading and your corrections, with a live MathJax preview in the same window. When MathJax cannot render the LaTeX, the preview says why and shows the LaTeX; you can still insert it as typed. Press **Insert**, or Ctrl+Enter (⌘+Enter on macOS), to insert the equation in the note:
+
+- after a sketch that stands on its own line (a link alone on its line, an `inkml` block or an `inkcommons` block), as a display equation on new lines, separated by blank lines:
+
+  ```markdown
+  ![[formula.inkml]]
+
+  $$
+  \frac { a } { b }
+  $$
+  ```
+
+- after a sketch linked within a line of text, as an inline equation: `see [formula](formula.inkml) $\frac { a } { b }$ here`. Line breaks become spaces.
+
+Inside a block quote or a callout, the equation keeps the `>` prefix. InkCommons adds the `$$` or `$` delimiters: LaTeX with an unescaped `$` sign is refused. The equation goes after the occurrence of the sketch that you read, even when the note shows the same sketch more than once. In an open note it is a single change that **Undo** reverts.
+
+The equation is inserted at most once, and only if nothing changed since the formula was read: the note (any edit, even one undone since), the sketch, the vault and the reading itself (a correction or Undo correction while you edit ends the edit). Otherwise nothing is inserted and a notice says why; read the formula again. If a write fails midway, InkCommons says the equation may have been inserted and never tries again: check the note. **Cancel**, Escape, moving the focus to another control, the window losing focus, closing the window or a change of the note end the edit: nothing is inserted and the ink stays as it is. Only the LaTeX is written to the note. The sketch is never changed and no link between symbols and strokes is stored.
 
 The first time, InkCommons asks before downloading the reader, 1.7 MB, and lists each file: the maths WebAssembly module `math.wasm` (776 kB) from the InkCommons website (inkcommons.github.io), and the pair and context models, their alphabets and the LaTeX prior from the [InkCommons/inkcommons-recognition-preview](https://huggingface.co/InkCommons/inkcommons-recognition-preview) repository on Hugging Face, at revision `5680451`. None of them ships in the plugin. Each file is checked against the size and SHA-256 digest pinned in the shared InkCommons plugin, and a file that does not match is not saved. The files are stored in `.obsidian/plugins/inkcommons/formula/m8.17b-math-preview/` and reused offline; delete that folder to remove them. Reading runs locally on the device: your ink never leaves it.
 
