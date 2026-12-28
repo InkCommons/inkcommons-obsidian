@@ -31,6 +31,8 @@ import { sketchAtCursor } from './recognition/cursor';
 import { FormulaReading, type FormulaOccurrence } from './formula/reading';
 import { FormulaDownloadModal, FormulaModal } from './formula/modal';
 import { mathJaxRenderer } from './formula/render';
+import { ObsidianFormulaNotes } from './formula/notes';
+import { blockAnchor, linkAnchor, type FormulaAnchor } from './formula/insert';
 
 
 class SketchModal extends Modal {
@@ -188,6 +190,8 @@ export default class InkCommonsPlugin extends Plugin {
   private recognition = new RecognitionWorker();
   private recognising = false;
   private formula: FormulaReading | null = null;
+  /** Note revisions and editors, to insert accepted equations. */
+  private readonly formulaNotes = new ObsidianFormulaNotes(this.app);
   private settingsWrites: Promise<void> = Promise.resolve();
   readonly editorStorage: EditorStorage = {
     getItem: key => this.settings.editorData[key] ?? null,
@@ -261,7 +265,10 @@ export default class InkCommonsPlugin extends Plugin {
               if (disposed || current !== original) throw new Error('The sketch changed or the preview closed.');
               return updated;
             });
-          }, (deleteFile, original) => this.removeAttachment(file, original, deleteFile, () => this.prepareLiveRemoval(reference, notePath)), file.path);
+          }, (deleteFile, original) => this.removeAttachment(file, original, deleteFile, () => this.prepareLiveRemoval(reference, notePath)), file.path, async () => {
+            if (reference.view.state.field(editorInfoField, false)?.file?.path !== notePath) throw new Error('The active note changed.');
+            return linkAnchor(notePath, reference.view.state.doc.toString(), reference.from, reference.to, reference.original);
+          });
         } catch (error) { if (!disposed) box.textContent = `InkCommons: ${error instanceof Error ? error.message : String(error)}`; }
       })();
       return () => { disposed = true; component.unload(); };
@@ -275,6 +282,7 @@ export default class InkCommonsPlugin extends Plugin {
     if (this.app.workspace?.on) this.registerEvent(this.app.workspace.on('css-change', () => this.themes.refresh()));
     if (this.app.metadataCache?.on) this.registerEvent(this.app.metadataCache.on('changed', () => live.refresh()));
     if (this.app.vault?.on) this.registerEvent(this.app.vault.on('modify', () => live.refresh()));
+    if (typeof this.app.vault?.on === 'function' && typeof this.app.workspace?.on === 'function') for (const ref of this.formulaNotes.events()) this.registerEvent(ref);
     // Papers chosen for InkML files follow renamed and deleted files.
     if (this.app.vault?.on) this.registerEvent(this.app.vault.on('rename', (file, oldPath) => this.updatePaperPaths(renamePaperPaths(this.settings.paperByFile, oldPath, file.path))));
     if (this.app.vault?.on) this.registerEvent(this.app.vault.on('delete', file => this.updatePaperPaths(deletePaperPaths(this.settings.paperByFile, file.path))));
@@ -299,7 +307,7 @@ export default class InkCommonsPlugin extends Plugin {
         const section = ctx.getSectionInfo(el);
         if (!section) throw new Error('Cannot locate this InkML block. Reopen the note and try again.');
         await this.app.vault.process(note, text => replaceInlineInkml(text, section.lineStart, section.lineEnd, original, updated));
-      });
+      }, undefined, null, () => this.locateBlock(el, ctx, box));
     });
     this.registerMarkdownPostProcessor(async (el, ctx) => {
       const links = Array.from(el.querySelectorAll<HTMLAnchorElement>('a.internal-link'));
@@ -351,7 +359,10 @@ export default class InkCommonsPlugin extends Plugin {
         };
         const remove: RemoveAttachment = (deleteFile, original) => this.removeAttachment(file, original, deleteFile, () => this.prepareReadingRemoval(el, link, ctx, file));
         if (!isInk) await this.renderStandardSvg(box, ctx, source, save, remove);
-        else await this.renderStandardInk(box, ctx, source, save, remove, file.path);
+        else await this.renderStandardInk(box, ctx, source, save, remove, file.path, async () => {
+          const { from, to, original } = this.readingLink(el, link, ctx, file);
+          return linkAnchor(ctx.sourcePath, await this.formulaNotes.read(ctx.sourcePath, box), from, to, original);
+        });
         if (disposed) continue;
         const label = link.textContent?.trim() ?? '';
         let decodedTarget = target;
@@ -385,7 +396,10 @@ export default class InkCommonsPlugin extends Plugin {
         const copyText = (): void => { void this.copyRecognisedText(file.extension === 'inkml' ? { xml } : { svg: true }); };
         const debugText = (): void => { void this.debugRecognition({ xml }); };
         let occurrence: FormulaOccurrence | null = null;
-        const readFormula = (): void => { occurrence ??= this.formulaReading().occurrence(ctx.sourcePath, async () => ({ id: file.path, path: file.path, content: await this.app.vault.read(file) })); void this.formulaReading().read(occurrence); };
+        const readFormula = (): void => {
+          occurrence ??= this.formulaReading().occurrence(ctx.sourcePath, async () => ({ id: file.path, path: file.path, content: await this.app.vault.read(file) }), () => this.locateBlock(el, ctx, box), box);
+          void this.formulaReading().read(occurrence);
+        };
         const makeMenu = (): Menu => {
           const menu = new Menu();
           menu.addItem(item => item.setTitle('Edit drawing').setIcon('pencil').onClick(advanced));
@@ -532,7 +546,7 @@ export default class InkCommonsPlugin extends Plugin {
       } catch (error) { box.setText(`InkCommons: ${error instanceof Error ? error.message : String(error)}`); }
     });
   }
-  private async renderStandardInk(box: HTMLElement, ctx: MarkdownPostProcessorContext, initial: string, save: (original: string, updated: string) => Promise<void>, remove?: RemoveAttachment, path: string | null = null): Promise<void> {
+  private async renderStandardInk(box: HTMLElement, ctx: MarkdownPostProcessorContext, initial: string, save: (original: string, updated: string) => Promise<void>, remove?: RemoveAttachment, path: string | null = null, locate?: () => Promise<FormulaAnchor>): Promise<void> {
     let source = initial;
     let replay: ReplayControls | null = null;
     let editor: AbortController | null = null;
@@ -549,7 +563,7 @@ export default class InkCommonsPlugin extends Plugin {
         const file = this.app.vault.getAbstractFileByPath(path);
         if (!(file instanceof TFile)) throw new Error('The sketch was moved or deleted.');
         return { id: file.path, path: file.path, content: await this.app.vault.read(file) };
-      });
+      }, locate, box);
       void this.formulaReading().read(occurrence);
     };
     const inspect = (xml: string): { drawing: Drawing; canonical: string | null; owned: boolean } => {
@@ -798,7 +812,8 @@ export default class InkCommonsPlugin extends Plugin {
       confirmDownload: (files, model) => new Promise<boolean>(resolve => new FormulaDownloadModal(this.app, files, model, resolve).open()),
       progress: text => { progress.notice?.hide(); progress.notice = text ? new Notice(text, 0) : null; },
       notice: text => { new Notice(text, 10000); },
-      show: session => { new FormulaModal(this.app, session, this.formula!.model).open(); },
+      notes: this.formulaNotes,
+      show: (session, view) => { const modal = new FormulaModal(this.app, session, this.formula!.model, view); modal.open(); return modal; },
     });
     return this.formula;
   }
@@ -828,7 +843,14 @@ export default class InkCommonsPlugin extends Plugin {
     if (first) return first;
     try { return this.app.metadataCache.getFirstLinkpathDest(decodeURIComponent(target), notePath); } catch { return null; }
   }
-  private async prepareReadingRemoval(el: HTMLElement, link: HTMLAnchorElement, ctx: MarkdownPostProcessorContext, file: TFile): Promise<() => Promise<void>> {
+  /** The block rendered in `el`, where it stands in the note now. */
+  private async locateBlock(el: HTMLElement, ctx: MarkdownPostProcessorContext, box: HTMLElement): Promise<FormulaAnchor> {
+    const section = ctx.getSectionInfo(el);
+    if (!section) throw new Error('Cannot locate this block in the note.');
+    return blockAnchor(ctx.sourcePath, await this.formulaNotes.read(ctx.sourcePath, box), section.lineStart, section.lineEnd, section.text);
+  }
+  /** The exact link rendered as `link` in `el`, as recorded in the metadata cache. */
+  private readingLink(el: HTMLElement, link: HTMLAnchorElement, ctx: MarkdownPostProcessorContext, file: TFile): { note: TFile; from: number; to: number; original: string } {
     const note = this.app.vault.getAbstractFileByPath(ctx.sourcePath), section = ctx.getSectionInfo(el);
     if (!(note instanceof TFile) || !section) throw new Error('Cannot locate this link in the note. Reopen it and try again.');
     const matches = (this.app.metadataCache.getFileCache(note)?.links ?? []).filter(ref =>
@@ -841,10 +863,14 @@ export default class InkCommonsPlugin extends Plugin {
     });
     const index = anchors.indexOf(link);
     if (index < 0 || matches.length !== anchors.length || !matches[index]) throw new Error('Cannot identify this link safely. Reopen the note and try again.');
-    const reference = matches[index], from = reference.position.start.offset, to = reference.position.end.offset;
+    const reference = matches[index];
+    return { note, from: reference.position.start.offset, to: reference.position.end.offset, original: reference.original };
+  }
+  private async prepareReadingRemoval(el: HTMLElement, link: HTMLAnchorElement, ctx: MarkdownPostProcessorContext, file: TFile): Promise<() => Promise<void>> {
+    const { note, from, to, original } = this.readingLink(el, link, ctx, file);
     const snapshot = await this.app.vault.read(note);
-    removeLinkAt(snapshot, snapshot, from, to, reference.original);
-    return async () => { await this.app.vault.process(note, text => removeLinkAt(text, snapshot, from, to, reference.original)); };
+    removeLinkAt(snapshot, snapshot, from, to, original);
+    return async () => { await this.app.vault.process(note, text => removeLinkAt(text, snapshot, from, to, original)); };
   }
   private async prepareLiveRemoval(reference: LiveInkReference, notePath: string): Promise<() => Promise<void>> {
     const { view, from, to, original } = reference;
