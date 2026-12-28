@@ -1,27 +1,9 @@
-// Rebuild the editor from the locked public Core checkout plus the preview source changes.
-// Only the host entry point is used here. It delegates storage to Obsidian.
+// Prepare the generated assets shipped in main.js: the isolated Mermaid renderer page, the
+// compressed recogniser and its worker. The pinned public Core package is used as published.
 import { createHash } from 'node:crypto';
-import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
-
-const core = 'node_modules/@inkcommons/core';
-const patch = ['apply', '--whitespace=nowarn', '--directory=' + core, 'vendor/core.patch'];
-if (spawnSync('git', [...patch, '--check']).status === 0) {
-  execFileSync('git', patch);
-} else {
-  // Reject partial application or a different upstream source tree.
-  execFileSync('git', [...patch, '--reverse', '--check']);
-}
-await build({
-  entryPoints: [core + '/src/editor/index.ts'],
-  outfile: core + '/dist/editor-host.js',
-  bundle: true, minify: true, format: 'esm', platform: 'browser', target: 'es2022',
-  define: { INKCOMMONS_HOST_STORAGE_ONLY: 'true' },
-  loader: { '.b64': 'text', '.css': 'text' },
-});
-execFileSync(process.execPath, ['node_modules/typescript/bin/tsc', '--project', core + '/tsconfig.json'], { stdio: 'inherit' });
 
 // Assemble the separate PWO renderer exactly as tested, without fetching runtime assets.
 const scripts = ['node_modules/mermaid/dist/mermaid.min.js', 'vendor/mermaid/frame.js'].map(file =>

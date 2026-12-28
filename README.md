@@ -93,7 +93,19 @@ Recognition needs model files that the plugin does not bundle. The first time yo
 
 Files already downloaded for an earlier revision (`m2.8-preview`, `m2.7g-preview` or `m2.7b-preview`) are reused when they are identical: InkCommons checks their digests and moves them to the new folder instead of downloading them again. Only the model weights changed in `m2.9-preview`, so the alphabet and the language models are not downloaded again.
 
-This is the only network access of the plugin. Nothing is downloaded if you cancel. Each file is checked against a SHA-256 digest pinned in the plugin, and a file that does not match is not saved. The files are stored in `.obsidian/plugins/inkcommons/recognition/` in your vault and reused afterwards; delete that folder to remove them. Recognition then runs locally in a worker with the bundled WebAssembly recogniser. Your ink and the recognised text never leave the device. The model files are released under the MIT licence and credit the PluColl dataset (L. Schomaker et al., NICI/HP 1994, CC BY 4.0); see the model page for details.
+Apart from the formula reader below, this is the only network access of the plugin. Nothing is downloaded if you cancel. Each file is checked against a SHA-256 digest pinned in the plugin, and a file that does not match is not saved. The files are stored in `.obsidian/plugins/inkcommons/recognition/` in your vault and reused afterwards; delete that folder to remove them. Recognition then runs locally in a worker with the bundled WebAssembly recogniser. Your ink and the recognised text never leave the device. The model files are released under the MIT licence and credit the PluColl dataset (L. Schomaker et al., NICI/HP 1994, CC BY 4.0); see the model page for details.
+
+## Read a handwritten formula (experimental)
+
+Turn on **Formula reading (experimental)** in **Settings → InkCommons → Handwriting recognition** (off by default). **Read formula** then appears in the sketch menu and the context menu of InkML sketches. It reads all the strokes of the sketch as one formula with the [M8.17b maths research preview](https://github.com/InkCommons/inkcommons-recognition/blob/main/docs/models/m8.17b-math-preview.md) and opens the reading beside the handwriting:
+
+- the strokes stay visible above the reading, rendered with Obsidian's MathJax in the window that shows the sketch, popout windows included. When MathJax cannot render it, the LaTeX is shown as text;
+- each symbol is a button: choose one to highlight its strokes and see the reader's alternatives for it, then pick an alternative to correct the symbol. The rendering follows; **Undo correction** steps back. Strokes that belong to no symbol are dashed. When the reader found several readings, choose another one from the list;
+- the buttons and the list work with the keyboard and with touch; touch screens get larger buttons.
+
+The reading stays in memory: nothing is written to the sketch or the note, and closing the window drops it. Reopening reads the sketch again. The model reads the 118 symbols of the `inkcommons-math/1` vocabulary only; a reading in another vocabulary is reported as unsupported. This is a research preview: check the reading. Editing the reading in an equation editor and inserting it in the note are not available yet.
+
+The first time, InkCommons asks before downloading the reader, 1.7 MB, and lists each file: the maths WebAssembly module `math.wasm` (776 kB) from the InkCommons website (inkcommons.github.io), and the pair and context models, their alphabets and the LaTeX prior from the [InkCommons/inkcommons-recognition-preview](https://huggingface.co/InkCommons/inkcommons-recognition-preview) repository on Hugging Face, at revision `5680451`. None of them ships in the plugin. Each file is checked against the size and SHA-256 digest pinned in the shared InkCommons plugin, and a file that does not match is not saved. The files are stored in `.obsidian/plugins/inkcommons/formula/m8.17b-math-preview/` and reused offline; delete that folder to remove them. Reading runs locally on the device: your ink never leaves it.
 
 ## Development
 

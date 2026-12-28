@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { emptyDrawing, toSvg } from '@inkcommons/core/editor/host';
 import { mmToDrawingUnits } from '@inkcommons/core';
@@ -8,14 +6,6 @@ import { addPaperLayer, storedPaper } from '../src/paper-layer';
 import { compositePaper } from '../src/extended-editor';
 import { standardPaper } from '../src/paper';
 import { choosePaper, DEFAULT_SETTINGS, deletePaperPaths, filePaperKind, migratePaperSettings, renamePaperPaths, settingsPaper, settingsPapers } from '../src/storage';
-
-describe('vendored paper module', () => {
-  it('stays identical to the patched Core source', () => {
-    const local = readFileSync(resolve(process.cwd(), 'src/paper.ts'), 'utf8');
-    const core = readFileSync(resolve(process.cwd(), 'node_modules/@inkcommons/core/src/paper.ts'), 'utf8');
-    expect(local.slice(local.indexOf('\n') + 1)).toBe(core);
-  });
-});
 
 describe('paper settings', () => {
   it('keeps 5 mm squares for existing users and maps a hidden grid to blank paper', () => {

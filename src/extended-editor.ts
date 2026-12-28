@@ -1,12 +1,7 @@
-import * as coreHost from '@inkcommons/core/editor/host';
-import { editDrawing, drawingContent, drawingFormat, drawingSvg, drawingStatus, fromInkml, toInkml, fromSvg, toSvg, flattenInkTiming } from '@inkcommons/core/editor/host';
-import type { EditorStorage } from '@inkcommons/core/editor/host';
-// Through vendor/core.patch only: whether an SVG is exactly what Core writes, now or before
-// highlighter strokes were composited below the ink (their older files list shapes in stored order).
-const isWriterSvg = (coreHost as unknown as { isWriterSvg: (source: string) => boolean }).isWriterSvg;
-// Declared here: the public Core typings only gain this type through vendor/core.patch.
-import type { renderMermaid } from '../vendor/mermaid/render-mermaid.mjs';
-type MermaidRenderer = typeof renderMermaid;
+// isWriterSvg: whether an SVG is exactly what Core writes, now or before highlighter strokes
+// were composited below the ink (their older files list shapes in stored order).
+import { editDrawing, drawingContent, drawingFormat, drawingSvg, drawingStatus, fromInkml, toInkml, fromSvg, toSvg, flattenInkTiming, isWriterSvg } from '@inkcommons/core/editor/host';
+import type { EditorStorage, MermaidRenderer } from '@inkcommons/core/editor/host';
 import { requireSafeSvg } from './safe-svg';
 import type { Paper, PaperBox } from './paper';
 import { storedPaper } from './paper-layer';

@@ -23,12 +23,14 @@ describe('composite drawings', () => {
     expect(toSvg(fromSvg(svg))).toBe(svg);
   });
   it('keeps older SVG with highlighters above the ink editable, and draws them below the ink', async () => {
-    // The public editor entry writes shapes in stored order, as Core did before compositing highlighters.
     const drawing = emptyDrawing();
     drawing.shapes.push({ id: 'ink', kind: 'free', points: [[10, 20], [90, 20]], stroke: '#000000', width: 3, time: [0, 100], timeSession: 1, timeOffset: 0 });
     drawing.shapes.push({ id: 'mark', kind: 'free', points: [[10, 20], [90, 20]], stroke: '#ffeb3b', width: 16, opacity: 0.4, highlight: true, time: [0, 100], timeSession: 1, timeOffset: 200 });
-    const older = toSvg(drawing);
     const ids = (svg: string) => [...svg.matchAll(/<path data-id="([^"]+)"/g)].map(match => match[1]);
+    const current = toSvg(drawing);
+    expect(ids(current)).toEqual(['mark', 'ink']);
+    // Core wrote shapes in stored order before it composited highlighters below the ink.
+    const older = toSvg(drawing, { legacy: true });
     expect(ids(older)).toEqual(['ink', 'mark']);
     const flattened = await flattenComposite(older);
     expect(flattened).not.toBeNull();
