@@ -72,6 +72,7 @@ export class InkSettingsTab extends PluginSettingTab {
         { name: 'Recognised output', desc: 'What the recogniser may read. Automatic reads text, numbers and symbols. Number, alphanumeric and inline maths read characters without the language model.', control: { type: 'dropdown', key: 'recognitionOutput', options: { auto: 'Automatic', text: 'Text', number: 'Number', alphanumeric: 'Alphanumeric', 'inline-math': 'Inline maths' } } },
         { name: 'Delayed marks', desc: 'How to read dots, accents and bars written after the rest of the word. By default they are moved after their letter.', control: { type: 'dropdown', key: 'recognitionMarkOrder', options: { strokes: 'Move after their letter', off: 'Keep the writing order', split: 'Split connected letters (experimental)' } } },
         { name: 'Recognition debug view', desc: 'Add Debug recognition to the sketch menu. It shows how each line was read: line and letter boxes, delayed marks, candidates with their scores and the network frames. For troubleshooting; off by default.', control: { type: 'toggle', key: 'recognitionDebug' } },
+        { name: 'Formula reading (experimental)', desc: 'Add Read formula to the sketch menu of InkML sketches. It shows the formula a research preview model reads, rendered beside the handwriting, with the strokes of each symbol and its alternatives. The first use asks before downloading the reader (1.7 MB). Readings run on this device and are not saved; off by default.', control: { type: 'toggle', key: 'formulaReading' } },
       ] },
     ];
   }
@@ -119,6 +120,7 @@ export class InkSettingsTab extends PluginSettingTab {
     else if (key === 'recognitionOutput' && isOneOf(RECOGNITION_OUTPUTS, value)) settings.recognitionOutput = value;
     else if (key === 'recognitionMarkOrder' && isOneOf(RECOGNITION_MARK_ORDERS, value)) settings.recognitionMarkOrder = value;
     else if (key === 'recognitionDebug' && typeof value === 'boolean') settings.recognitionDebug = value;
+    else if (key === 'formulaReading' && typeof value === 'boolean') settings.formulaReading = value;
     else return;
     await owner.persistSettings();
   }

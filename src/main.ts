@@ -1,6 +1,6 @@
 import { cursiveExtension } from './cursive-extension';
 import { typingOptions, type TypingOptions } from './cursive/typing.js';
-import { App, Component, Editor, MarkdownRenderChild, MarkdownView, type MarkdownPostProcessorContext, Menu, Modal, Notice, Plugin, TFile, TFolder, editorInfoField, getLanguage, requestUrl, setIcon } from 'obsidian';
+import { App, Component, Editor, MarkdownRenderChild, MarkdownView, type MarkdownPostProcessorContext, Menu, Modal, Notice, Plugin, TFile, TFolder, editorInfoField, finishRenderMath, getLanguage, loadMathJax, renderMath, requestUrl, setIcon } from 'obsidian';
 import { emptyDrawing, newId, type Drawing, type FreeShape } from '@inkcommons/core';
 import { parseOwned, serialize } from './sketch';
 import { ReplayControls } from './replay-controls';
@@ -28,6 +28,9 @@ import { formatBytes, loadModelFiles, missingModelFiles, MODEL_FILES, MODEL_REPO
 import { describeLines, truncate, type RecognitionSettings } from './recognition/recognise';
 import { RecognitionWorker } from './recognition/runtime';
 import { sketchAtCursor } from './recognition/cursor';
+import { FormulaReading, type FormulaOccurrence } from './formula/reading';
+import { FormulaDownloadModal, FormulaModal } from './formula/modal';
+import { mathJaxRenderer } from './formula/render';
 
 
 class SketchModal extends Modal {
@@ -184,6 +187,7 @@ export default class InkCommonsPlugin extends Plugin {
   private newEditor: AbortController | null = null;
   private recognition = new RecognitionWorker();
   private recognising = false;
+  private formula: FormulaReading | null = null;
   private settingsWrites: Promise<void> = Promise.resolve();
   readonly editorStorage: EditorStorage = {
     getItem: key => this.settings.editorData[key] ?? null,
@@ -210,6 +214,7 @@ export default class InkCommonsPlugin extends Plugin {
     this.cursive.dispose();
     this.newEditor?.abort();
     this.recognition.dispose();
+    this.formula?.dispose(); this.formula = null;
     for (const paragraph of this.filenameParagraphs) paragraph.classList.remove('inkcommons-hidden-filename');
     this.filenameParagraphs.clear();
     this.themes.clear();
@@ -379,12 +384,15 @@ export default class InkCommonsPlugin extends Plugin {
         const flatten = (): void => { void createUntimedCopy(); };
         const copyText = (): void => { void this.copyRecognisedText(file.extension === 'inkml' ? { xml } : { svg: true }); };
         const debugText = (): void => { void this.debugRecognition({ xml }); };
+        let occurrence: FormulaOccurrence | null = null;
+        const readFormula = (): void => { occurrence ??= this.formulaReading().occurrence(ctx.sourcePath, async () => ({ id: file.path, path: file.path, content: await this.app.vault.read(file) })); void this.formulaReading().read(occurrence); };
         const makeMenu = (): Menu => {
           const menu = new Menu();
           menu.addItem(item => item.setTitle('Edit drawing').setIcon('pencil').onClick(advanced));
           if (file.extension === 'inkml') menu.addItem(item => item.setTitle('Simple ink editor').setIcon('pen-line').onClick(edit));
           menu.addItem(item => item.setTitle('Copy recognised text').setIcon('clipboard-copy').onClick(copyText));
           if (file.extension === 'inkml' && this.settings.recognitionDebug) menu.addItem(item => item.setTitle('Debug recognition').setIcon('bug').onClick(debugText));
+          if (file.extension === 'inkml' && this.settings.formulaReading) menu.addItem(item => item.setTitle('Read formula').setIcon('sigma').onClick(readFormula));
           menu.addItem(item => item.setTitle('Flatten timing').setIcon('copy').onClick(flatten));
           menu.addItem(item => item.setTitle('Remove from note').setIcon('unlink').onClick(unlink));
           menu.addItem(item => item.setTitle('Remove from note and delete file').setIcon('trash').onClick(remove));
@@ -533,6 +541,17 @@ export default class InkCommonsPlugin extends Plugin {
     ctx.addChild(new class extends MarkdownRenderChild {
       onunload(): void { disposed = true; untrackTheme(); editor?.abort(); replay?.destroy(); replay = null; }
     }(box));
+    // One token per occurrence: two links to the same file are read separately.
+    let occurrence: FormulaOccurrence | null = null;
+    const readFormula = (): void => {
+      occurrence ??= this.formulaReading().occurrence(ctx.sourcePath, async () => {
+        if (path === null) return { id: `${ctx.sourcePath}#inkml`, path: ctx.sourcePath, content: source };
+        const file = this.app.vault.getAbstractFileByPath(path);
+        if (!(file instanceof TFile)) throw new Error('The sketch was moved or deleted.');
+        return { id: file.path, path: file.path, content: await this.app.vault.read(file) };
+      });
+      void this.formulaReading().read(occurrence);
+    };
     const inspect = (xml: string): { drawing: Drawing; canonical: string | null; owned: boolean } => {
       if (xml.length > 4_000_000 || /<!DOCTYPE/i.test(xml)) throw new Error('Unsupported or oversized InkML.');
       const document = new DOMParser().parseFromString(xml, 'application/xml');
@@ -554,7 +573,7 @@ export default class InkCommonsPlugin extends Plugin {
       if (!canonical) box.createEl('p', { text: 'Preview only: this InkML contains data that cannot safely be rewritten.', cls: 'inkcommons-warning' });
       const copyText = drawing.shapes.length ? () => { void this.copyRecognisedText({ xml: source }); } : null;
       const debugText = drawing.shapes.length ? () => { void this.debugRecognition({ xml: source }); } : null;
-      if (remove) this.addStandardActions(box, canonical ? () => { void edit(); } : null, deleteFile => { void remove(deleteFile, source); }, copyText, true, debugText);
+      if (remove) this.addStandardActions(box, canonical ? () => { void edit(); } : null, deleteFile => { void remove(deleteFile, source); }, copyText, true, debugText, drawing.shapes.length ? readFormula : null);
       else {
         const icon = (label: string, name: string, action: () => void): void => {
           const button = box.createEl('button', { cls: 'clickable-icon inkcommons-icon-button', attr: { 'aria-label': label, title: label } });
@@ -563,6 +582,7 @@ export default class InkCommonsPlugin extends Plugin {
         };
         if (canonical) icon('Edit drawing', 'pencil', () => { void edit(); });
         if (copyText) icon('Copy recognised text', 'clipboard-copy', copyText);
+        if (drawing.shapes.length && this.settings.formulaReading) icon('Read formula', 'sigma', readFormula);
       }
     };
     const edit = async (): Promise<void> => {
@@ -677,12 +697,13 @@ export default class InkCommonsPlugin extends Plugin {
     const frame = box.createDiv('inkcommons-picture');
     addPaperLayer(frame, image, paper, stored.box);
   }
-  private addStandardActions(box: HTMLElement, edit: (() => void) | null, remove: (deleteFile: boolean) => void, copyText: (() => void) | null = null, copyButton = false, debugText: (() => void) | null = null): void {
+  private addStandardActions(box: HTMLElement, edit: (() => void) | null, remove: (deleteFile: boolean) => void, copyText: (() => void) | null = null, copyButton = false, debugText: (() => void) | null = null, readFormula: (() => void) | null = null): void {
     const makeMenu = (): Menu => {
       const menu = new Menu();
       if (edit) menu.addItem(item => item.setTitle('Edit drawing').setIcon('pencil').onClick(edit));
       if (copyText) menu.addItem(item => item.setTitle('Copy recognised text').setIcon('clipboard-copy').onClick(copyText));
       if (debugText && this.settings.recognitionDebug) menu.addItem(item => item.setTitle('Debug recognition').setIcon('bug').onClick(debugText));
+      if (readFormula && this.settings.formulaReading) menu.addItem(item => item.setTitle('Read formula').setIcon('sigma').onClick(readFormula));
       menu.addItem(item => item.setTitle('Remove from note').setIcon('unlink').onClick(() => remove(false)));
       menu.addItem(item => item.setTitle('Remove from note and delete file').setIcon('trash').onClick(() => remove(true)));
       return menu;
@@ -763,6 +784,23 @@ export default class InkCommonsPlugin extends Plugin {
     } else status('Loading handwriting recognition…');
     await this.recognition.load(maths ? `${key}+math` : key, await loadModelFiles(io, folder, language, missing.length > 0, maths));
     return true;
+  }
+  /** Local formula reading, created on first use. Turned on in the settings: the reader is a research preview. */
+  private formulaReading(): FormulaReading {
+    if (this.formula) return this.formula;
+    const progress = { notice: null as Notice | null };
+    this.formula = new FormulaReading({
+      io: this.modelIo(),
+      folder: this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`,
+      vaultId: () => this.app.vault.getName(),
+      noteExists: path => this.app.vault.getAbstractFileByPath(path) instanceof TFile,
+      renderFormula: mathJaxRenderer({ loadMathJax, renderMath, finishRenderMath }),
+      confirmDownload: (files, model) => new Promise<boolean>(resolve => new FormulaDownloadModal(this.app, files, model, resolve).open()),
+      progress: text => { progress.notice?.hide(); progress.notice = text ? new Notice(text, 0) : null; },
+      notice: text => { new Notice(text, 10000); },
+      show: session => { new FormulaModal(this.app, session, this.formula!.model).open(); },
+    });
+    return this.formula;
   }
   private modelIo(): ModelIo {
     const adapter = this.app.vault.adapter;

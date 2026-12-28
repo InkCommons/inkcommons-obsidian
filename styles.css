@@ -86,6 +86,27 @@
    outranks Obsidian's `.markdown-source-view.mod-cm6 .cm-link .cm-underline`. */
 .inkcommons-typing-host > .cm-content.inkcommons-link-ink :is(.cm-underline, a[href]) { text-decoration: none; box-shadow: inset 0 -0.08em var(--link-color, LinkText); }
 
+/* Formula reading (Settings → Handwriting recognition → Formula reading). The shared plugin's
+   preview: the handwriting stays visible above the MathJax rendering, the focused symbol's strokes
+   are highlighted and strokes that belong to no symbol are dashed. Buttons and the reading menu
+   work with the keyboard; touch screens get larger targets. */
+.inkcommons-formula-modal .inkcommons-formula-note { color: var(--text-muted); font-size: var(--font-ui-small); }
+.inkcommons-formula { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em 0.5em; }
+.inkcommons-formula .inkcommons-formula-ink { display: block; flex: 0 0 100%; width: 100%; max-height: 240px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: #fff; color: #111; touch-action: pan-x pan-y; }
+.inkcommons-formula .inkcommons-formula-stroke { stroke: currentcolor; }
+.inkcommons-formula .inkcommons-formula-highlight { stroke: var(--interactive-accent); stroke-opacity: 0.8; }
+.inkcommons-formula .inkcommons-formula-unassigned { stroke: #8a8a8a; stroke-dasharray: 2 2; }
+.inkcommons-formula .inkcommons-formula-rendering, .inkcommons-formula .inkcommons-formula-status { flex: 0 0 100%; margin: 0; overflow-x: auto; }
+.inkcommons-formula .inkcommons-formula-latex { white-space: pre-wrap; user-select: text; }
+.inkcommons-formula .inkcommons-formula-symbols, .inkcommons-formula .inkcommons-formula-alternatives, .inkcommons-formula .inkcommons-formula-actions { display: flex; flex-wrap: wrap; gap: 0.3em; }
+.inkcommons-formula button { min-width: 2.2em; min-height: 2.2em; font-family: var(--font-monospace); }
+.inkcommons-formula button[aria-pressed='true'] { outline: 2px solid var(--interactive-accent); }
+.inkcommons-formula button.is-corrected { font-style: italic; }
+.is-mobile .inkcommons-formula button, .is-mobile .inkcommons-formula select { min-width: 44px; min-height: 44px; }
+@media (pointer: coarse) {
+  .inkcommons-formula button, .inkcommons-formula select { min-width: 44px; min-height: 44px; }
+}
+
 /* Hide only ranges with a successfully painted local equivalent. */
 ::highlight(inkcommons-cursive) {
   color: transparent;
@@ -259,7 +280,9 @@
 }
 
 /* Spreadsheet */
+.inkcommons-editor-host .formula-bar { display: flex; align-items: center; gap: 8px; padding: 4px 12px; background: var(--surface); border-bottom: 1px solid var(--border); }
 .inkcommons-editor-host .fx { color: var(--muted); font-style: italic; }
+.inkcommons-editor-host .formula-input { flex: 1; min-width: 0; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); font-family: var(--font-monospace), monospace; }
 .inkcommons-editor-host table.grid { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: max-content; font-size: 0.9rem; }
 .inkcommons-editor-host .grid th, .inkcommons-editor-host .grid td {
   height: 24px; padding: 0 6px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);

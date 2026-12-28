@@ -62,7 +62,7 @@ vi.mock('obsidian', async () => {
   }
   class Notice { static messages: string[] = []; constructor(message: string) { Notice.messages.push(message); } }
   const getLanguage = vi.fn(() => 'en');
-  return { Plugin, Component, editorInfoField, editorLivePreviewField, TFile, TFolder: class {}, MarkdownRenderChild, MarkdownView: class {}, Modal, Notice, PluginSettingTab, Setting, Menu, setIcon: () => {}, getLanguage, requestUrl: vi.fn() };
+  return { Plugin, Component, editorInfoField, editorLivePreviewField, TFile, TFolder: class {}, MarkdownRenderChild, MarkdownView: class {}, Modal, Notice, PluginSettingTab, Setting, Menu, setIcon: () => {}, getLanguage, requestUrl: vi.fn(), loadMathJax: vi.fn(), renderMath: vi.fn(), finishRenderMath: vi.fn() };
 });
 vi.mock('../src/extended-editor', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/extended-editor')>(),
@@ -139,7 +139,7 @@ it('offers searchable recognition settings and saves only valid choices', async 
   await plugin.onload();
   const tab = plugin.tab;
   const group = tab.getSettingDefinitions().find((item: any) => item.heading === 'Handwriting recognition');
-  expect(group.items.map((item: any) => item.name)).toEqual(['Recognition language', 'Recognised output', 'Delayed marks', 'Recognition debug view']);
+  expect(group.items.map((item: any) => item.name)).toEqual(['Recognition language', 'Recognised output', 'Delayed marks', 'Recognition debug view', 'Formula reading (experimental)']);
   expect(Object.values(group.items[1].control.options)).toEqual(['Automatic', 'Text', 'Number', 'Alphanumeric', 'Inline maths']);
   expect(tab.getControlValue('recognitionLanguage')).toBe('fr');
   expect(tab.getControlValue('recognitionOutput')).toBe('auto');
@@ -214,6 +214,40 @@ describe('standard InkML references', () => {
     menu.items.find((item: any) => item.title === 'Remove from note').callback();
     await vi.waitFor(() => expect(text).toBe(`First ${raw}\nSecond `));
     expect(trash).not.toHaveBeenCalled();
+  });
+  it('offers Read formula only when turned on, with one token per identical link', async () => {
+    const { default: Plugin } = await import('../src/main');
+    const { FormulaReading } = await import('../src/formula/reading');
+    const { TFile, Menu } = await import('obsidian');
+    const xml = readFileSync('tests/fixtures/pressure-demo.inkml', 'utf8');
+    const note = new (TFile as any)('notes/note.md', 'md'), file = new (TFile as any)('notes/pressure-demo.inkml', 'inkml');
+    const raw = '[[pressure-demo.inkml]]', text = `First ${raw}\nSecond ${raw}`;
+    const app = {
+      vault: { getAbstractFileByPath: (path: string) => path === note.path ? note : file, read: vi.fn(async (value: any) => value === note ? text : xml), getName: () => 'vault', adapter: {}, configDir: '.obsidian' },
+      metadataCache: { getFileCache: () => ({ links: [] }), getFirstLinkpathDest: () => file },
+    };
+    const plugin = new Plugin(app as any, {} as any) as any; await plugin.onload();
+    plugin.manifest = { id: 'inkcommons', dir: '.obsidian/plugins/inkcommons' };
+    const ctx = { sourcePath: note.path, addChild: () => {}, getSectionInfo: () => ({ lineStart: 0, lineEnd: 1 }) };
+    const section = document.createElement('div');
+    section.innerHTML = `<p>First <a class="internal-link" data-href="${file.name}">${file.name}</a></p><p>Second <a class="internal-link" data-href="${file.name}">${file.name}</a></p>`;
+    await plugin.postprocessor(section, ctx);
+    const menuButtons = section.querySelectorAll<HTMLButtonElement>('.inkcommons-preview button[aria-label="More drawing actions"]');
+    const titles = () => (Menu as any).last.items.map((item: any) => item.title);
+    menuButtons[0].click();
+    expect(titles()).not.toContain('Read formula');
+    expect(plugin.settings.formulaReading).toBe(false);
+    plugin.settings.formulaReading = true;
+    const read = vi.spyOn(FormulaReading.prototype, 'read').mockResolvedValue({ status: 'cancelled' });
+    const choose = (button: HTMLButtonElement) => { button.click(); (Menu as any).last.items.find((item: any) => item.title === 'Read formula').callback(); };
+    choose(menuButtons[0]); choose(menuButtons[1]); choose(menuButtons[1]);
+    const [first, second, again] = read.mock.calls.map(call => call[0]);
+    expect(first).not.toBe(second);
+    expect(again).toBe(second);
+    expect(first.notePath).toBe(note.path);
+    expect(await second.read()).toEqual({ id: file.path, path: file.path, content: xml });
+    read.mockRestore();
+    plugin.onunload();
   });
   it('confirms file deletion and leaves it untouched when cancelled or changed', async () => {
     const { default: Plugin } = await import('../src/main');

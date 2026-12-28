@@ -30,9 +30,11 @@ export interface InkSettings {
   recognitionLanguage: RecognitionLanguage; recognitionOutput: RecognitionOutput; recognitionMarkOrder: RecognitionMarkOrder;
   /** Offer **Debug recognition** in the sketch menu. */
   recognitionDebug: boolean;
+  /** Offer **Read formula** in the sketch menu. Experimental: off by default. */
+  formulaReading: boolean;
   editorData: Record<string, string>;
 }
-export const DEFAULT_SETTINGS: InkSettings = { typing: { ...defaults }, folderMode: 'obsidian', fixedFolder: 'InkCommons', relativeFolder: 'InkCommons', flattenMode: 'ask', paper: 'squares', gridStepMm: 5, ruledStepMm: 8, seyesStepMm: 8, paperMargin: true, paperInPreview: true, drawingTheme: DEFAULT_DRAWING_THEME, paperByFile: {}, cropPreview: true, cropPadding: 20, showFilename: false, recognitionLanguage: 'en', recognitionOutput: 'auto', recognitionMarkOrder: 'strokes', recognitionDebug: false, editorData: {} };
+export const DEFAULT_SETTINGS: InkSettings = { typing: { ...defaults }, folderMode: 'obsidian', fixedFolder: 'InkCommons', relativeFolder: 'InkCommons', flattenMode: 'ask', paper: 'squares', gridStepMm: 5, ruledStepMm: 8, seyesStepMm: 8, paperMargin: true, paperInPreview: true, drawingTheme: DEFAULT_DRAWING_THEME, paperByFile: {}, cropPreview: true, cropPadding: 20, showFilename: false, recognitionLanguage: 'en', recognitionOutput: 'auto', recognitionMarkOrder: 'strokes', recognitionDebug: false, formulaReading: false, editorData: {} };
 export const PAPER_SPACING_RANGE = { gridStepMm: [1, 100], ruledStepMm: [2, 50], seyesStepMm: [2, 50] } as const;
 
 export const isPaperKind = (value: unknown): value is PaperKind => typeof value === 'string' && (PAPER_KINDS as readonly string[]).includes(value);
@@ -101,12 +103,13 @@ export function deletePaperPaths(byFile: Record<string, PaperKind>, deleted: str
 const oneOf = <T extends string>(values: readonly T[], value: unknown, fallback: T): T => (values as readonly unknown[]).includes(value) ? value as T : fallback;
 
 /** Valid recognition settings from saved data. The language follows the app language until one is chosen. */
-export function recognitionSettings(saved: Partial<Record<'recognitionLanguage' | 'recognitionOutput' | 'recognitionMarkOrder' | 'recognitionDebug', unknown>>, appLanguage: string): Pick<InkSettings, 'recognitionLanguage' | 'recognitionOutput' | 'recognitionMarkOrder' | 'recognitionDebug'> {
+export function recognitionSettings(saved: Partial<Record<'recognitionLanguage' | 'recognitionOutput' | 'recognitionMarkOrder' | 'recognitionDebug' | 'formulaReading', unknown>>, appLanguage: string): Pick<InkSettings, 'recognitionLanguage' | 'recognitionOutput' | 'recognitionMarkOrder' | 'recognitionDebug' | 'formulaReading'> {
   return {
     recognitionLanguage: oneOf(RECOGNITION_LANGUAGES, saved.recognitionLanguage, appLanguage.toLowerCase().startsWith('fr') ? 'fr' : 'en'),
     recognitionOutput: oneOf(RECOGNITION_OUTPUTS, saved.recognitionOutput, DEFAULT_SETTINGS.recognitionOutput),
     recognitionMarkOrder: oneOf(RECOGNITION_MARK_ORDERS, saved.recognitionMarkOrder, DEFAULT_SETTINGS.recognitionMarkOrder),
     recognitionDebug: saved.recognitionDebug === true,
+    formulaReading: saved.formulaReading === true,
   };
 }
 
