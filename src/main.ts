@@ -29,7 +29,7 @@ import { describeLines, truncate, type RecognitionSettings } from './recognition
 import { RecognitionWorker } from './recognition/runtime';
 import { sketchAtCursor } from './recognition/cursor';
 import { FormulaReading, type FormulaOccurrence } from './formula/reading';
-import { FormulaDownloadModal, FormulaModal } from './formula/modal';
+import { FormulaDownloadModal, FormulaModal, FormulaSelectModal } from './formula/modal';
 import { mathJaxRenderer } from './formula/render';
 import { ObsidianFormulaNotes } from './formula/notes';
 import { blockAnchor, linkAnchor, type FormulaAnchor } from './formula/insert';
@@ -396,17 +396,22 @@ export default class InkCommonsPlugin extends Plugin {
         const copyText = (): void => { void this.copyRecognisedText(file.extension === 'inkml' ? { xml } : { svg: true }); };
         const debugText = (): void => { void this.debugRecognition({ xml }); };
         let occurrence: FormulaOccurrence | null = null;
-        const readFormula = (): void => {
+        const formula = (select: boolean): void => {
           occurrence ??= this.formulaReading().occurrence(ctx.sourcePath, async () => ({ id: file.path, path: file.path, content: await this.app.vault.read(file) }), () => this.locateBlock(el, ctx, box), box);
-          void this.formulaReading().read(occurrence);
+          void (select ? this.formulaReading().select(occurrence) : this.formulaReading().read(occurrence));
         };
+        const readFormula = (): void => formula(false);
+        const selectFormula = (): void => formula(true);
         const makeMenu = (): Menu => {
           const menu = new Menu();
           menu.addItem(item => item.setTitle('Edit drawing').setIcon('pencil').onClick(advanced));
           if (file.extension === 'inkml') menu.addItem(item => item.setTitle('Simple ink editor').setIcon('pen-line').onClick(edit));
           menu.addItem(item => item.setTitle('Copy recognised text').setIcon('clipboard-copy').onClick(copyText));
           if (file.extension === 'inkml' && this.settings.recognitionDebug) menu.addItem(item => item.setTitle('Debug recognition').setIcon('bug').onClick(debugText));
-          if (file.extension === 'inkml' && this.settings.formulaReading) menu.addItem(item => item.setTitle('Read formula').setIcon('sigma').onClick(readFormula));
+          if (file.extension === 'inkml' && this.settings.formulaReading) {
+            menu.addItem(item => item.setTitle('Read formula').setIcon('sigma').onClick(readFormula));
+            menu.addItem(item => item.setTitle('Select formula strokes…').setIcon('lasso-select').onClick(selectFormula));
+          }
           menu.addItem(item => item.setTitle('Flatten timing').setIcon('copy').onClick(flatten));
           menu.addItem(item => item.setTitle('Remove from note').setIcon('unlink').onClick(unlink));
           menu.addItem(item => item.setTitle('Remove from note and delete file').setIcon('trash').onClick(remove));
@@ -557,15 +562,17 @@ export default class InkCommonsPlugin extends Plugin {
     }(box));
     // One token per occurrence: two links to the same file are read separately.
     let occurrence: FormulaOccurrence | null = null;
-    const readFormula = (): void => {
+    const formula = (select: boolean): void => {
       occurrence ??= this.formulaReading().occurrence(ctx.sourcePath, async () => {
         if (path === null) return { id: `${ctx.sourcePath}#inkml`, path: ctx.sourcePath, content: source };
         const file = this.app.vault.getAbstractFileByPath(path);
         if (!(file instanceof TFile)) throw new Error('The sketch was moved or deleted.');
         return { id: file.path, path: file.path, content: await this.app.vault.read(file) };
       }, locate, box);
-      void this.formulaReading().read(occurrence);
+      void (select ? this.formulaReading().select(occurrence) : this.formulaReading().read(occurrence));
     };
+    const readFormula = (): void => formula(false);
+    const selectFormula = (): void => formula(true);
     const inspect = (xml: string): { drawing: Drawing; canonical: string | null; owned: boolean } => {
       if (xml.length > 4_000_000 || /<!DOCTYPE/i.test(xml)) throw new Error('Unsupported or oversized InkML.');
       const document = new DOMParser().parseFromString(xml, 'application/xml');
@@ -587,7 +594,7 @@ export default class InkCommonsPlugin extends Plugin {
       if (!canonical) box.createEl('p', { text: 'Preview only: this InkML contains data that cannot safely be rewritten.', cls: 'inkcommons-warning' });
       const copyText = drawing.shapes.length ? () => { void this.copyRecognisedText({ xml: source }); } : null;
       const debugText = drawing.shapes.length ? () => { void this.debugRecognition({ xml: source }); } : null;
-      if (remove) this.addStandardActions(box, canonical ? () => { void edit(); } : null, deleteFile => { void remove(deleteFile, source); }, copyText, true, debugText, drawing.shapes.length ? readFormula : null);
+      if (remove) this.addStandardActions(box, canonical ? () => { void edit(); } : null, deleteFile => { void remove(deleteFile, source); }, copyText, true, debugText, drawing.shapes.length ? { read: readFormula, select: selectFormula } : null);
       else {
         const icon = (label: string, name: string, action: () => void): void => {
           const button = box.createEl('button', { cls: 'clickable-icon inkcommons-icon-button', attr: { 'aria-label': label, title: label } });
@@ -596,7 +603,10 @@ export default class InkCommonsPlugin extends Plugin {
         };
         if (canonical) icon('Edit drawing', 'pencil', () => { void edit(); });
         if (copyText) icon('Copy recognised text', 'clipboard-copy', copyText);
-        if (drawing.shapes.length && this.settings.formulaReading) icon('Read formula', 'sigma', readFormula);
+        if (drawing.shapes.length && this.settings.formulaReading) {
+          icon('Read formula', 'sigma', readFormula);
+          icon('Select formula strokes…', 'lasso-select', selectFormula);
+        }
       }
     };
     const edit = async (): Promise<void> => {
@@ -711,13 +721,16 @@ export default class InkCommonsPlugin extends Plugin {
     const frame = box.createDiv('inkcommons-picture');
     addPaperLayer(frame, image, paper, stored.box);
   }
-  private addStandardActions(box: HTMLElement, edit: (() => void) | null, remove: (deleteFile: boolean) => void, copyText: (() => void) | null = null, copyButton = false, debugText: (() => void) | null = null, readFormula: (() => void) | null = null): void {
+  private addStandardActions(box: HTMLElement, edit: (() => void) | null, remove: (deleteFile: boolean) => void, copyText: (() => void) | null = null, copyButton = false, debugText: (() => void) | null = null, formula: { read: () => void; select: () => void } | null = null): void {
     const makeMenu = (): Menu => {
       const menu = new Menu();
       if (edit) menu.addItem(item => item.setTitle('Edit drawing').setIcon('pencil').onClick(edit));
       if (copyText) menu.addItem(item => item.setTitle('Copy recognised text').setIcon('clipboard-copy').onClick(copyText));
       if (debugText && this.settings.recognitionDebug) menu.addItem(item => item.setTitle('Debug recognition').setIcon('bug').onClick(debugText));
-      if (readFormula && this.settings.formulaReading) menu.addItem(item => item.setTitle('Read formula').setIcon('sigma').onClick(readFormula));
+      if (formula && this.settings.formulaReading) {
+        menu.addItem(item => item.setTitle('Read formula').setIcon('sigma').onClick(formula.read));
+        menu.addItem(item => item.setTitle('Select formula strokes…').setIcon('lasso-select').onClick(formula.select));
+      }
       menu.addItem(item => item.setTitle('Remove from note').setIcon('unlink').onClick(() => remove(false)));
       menu.addItem(item => item.setTitle('Remove from note and delete file').setIcon('trash').onClick(() => remove(true)));
       return menu;
@@ -810,6 +823,7 @@ export default class InkCommonsPlugin extends Plugin {
       noteExists: path => this.app.vault.getAbstractFileByPath(path) instanceof TFile,
       renderFormula: mathJaxRenderer({ loadMathJax, renderMath, finishRenderMath }),
       confirmDownload: (files, model) => new Promise<boolean>(resolve => new FormulaDownloadModal(this.app, files, model, resolve).open()),
+      selectStrokes: select => new Promise(resolve => new FormulaSelectModal(this.app, select, resolve).open()),
       progress: text => { progress.notice?.hide(); progress.notice = text ? new Notice(text, 0) : null; },
       notice: text => { new Notice(text, 10000); },
       notes: this.formulaNotes,

@@ -46,7 +46,7 @@ export class LatexEditor {
     this.root.createEl('label', { text: 'LaTeX', attr: { for: id } });
     this.field = this.root.createEl('textarea', { cls: 'inkcommons-formula-field', attr: { id, rows: '3', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off' } });
     this.field.value = options.latex;
-    this.root.createEl('p', { cls: 'inkcommons-formula-hint', text: options.layout === 'block'
+    this.root.createEl('p', { cls: 'inkcommons-formula-editor-hint', text: options.layout === 'block'
       ? 'Inserted below the sketch as a display equation ($$…$$). Ctrl+Enter or ⌘+Enter inserts, Escape cancels.'
       : 'Inserted after the sketch as an inline equation ($…$). Ctrl+Enter or ⌘+Enter inserts, Escape cancels.' });
     this.preview = this.root.createDiv('inkcommons-formula-editor-preview');

@@ -103,6 +103,26 @@
 .inkcommons-formula button[aria-pressed='true'] { outline: 2px solid var(--interactive-accent); }
 .inkcommons-formula button.is-corrected { font-style: italic; }
 .is-mobile .inkcommons-formula button, .is-mobile .inkcommons-formula select { min-width: 44px; min-height: 44px; }
+/* Ink and symbols: hovering a stroke, or moving to it with the arrow keys, marks its symbol's
+   strokes and its button. MathJax keeps no symbol attributes, so the rendering itself is not linked. */
+.inkcommons-formula .inkcommons-formula-ink:focus-visible, .inkcommons-formula-select .inkcommons-formula-ink:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
+.inkcommons-formula .inkcommons-formula-target, .inkcommons-formula-select .inkcommons-formula-target { pointer-events: stroke; cursor: pointer; }
+.inkcommons-formula .inkcommons-formula-hover { stroke: var(--interactive-accent); stroke-opacity: 0.45; }
+.inkcommons-formula .inkcommons-formula-cursor, .inkcommons-formula-select .inkcommons-formula-cursor { stroke: var(--interactive-accent); stroke-opacity: 0.35; pointer-events: none; }
+.inkcommons-formula button.is-linked { outline: 2px dashed var(--interactive-accent); }
+.inkcommons-formula .inkcommons-formula-hint, .inkcommons-formula-select .inkcommons-formula-hint, .inkcommons-formula-select .inkcommons-formula-help { flex: 0 0 100%; min-height: 1.2em; margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); }
+/* Select formula strokes: a loop drawn around strokes, a tap or click on one, or the keyboard.
+   The sheet takes every touch so that drawing a loop does not scroll. Stored formulas are dashed. */
+.inkcommons-formula-select { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em 0.5em; }
+.inkcommons-formula-select .inkcommons-formula-ink { display: block; flex: 0 0 100%; width: 100%; max-height: 360px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: #fff; color: #111; touch-action: none; user-select: none; }
+.inkcommons-formula-select .inkcommons-formula-stroke { stroke: currentcolor; pointer-events: none; }
+.inkcommons-formula-select .inkcommons-formula-stroke.is-region { stroke-dasharray: 3 2; }
+.inkcommons-formula-select .inkcommons-formula-stroke.is-selected { stroke: var(--interactive-accent); }
+.inkcommons-formula-select .inkcommons-formula-lasso { stroke: var(--interactive-accent); stroke-dasharray: 4 3; pointer-events: none; }
+.inkcommons-formula-select .inkcommons-formula-regions, .inkcommons-formula-select .inkcommons-formula-actions { display: flex; flex-wrap: wrap; gap: 0.3em; }
+.inkcommons-formula-select .inkcommons-formula-status { flex: 0 0 100%; margin: 0; }
+.inkcommons-formula-select button { min-height: 2.2em; }
+.is-mobile .inkcommons-formula-select button { min-height: 44px; }
 /* Edit LaTeX: a plain LaTeX field below the reading, with its MathJax preview. The modal has its
    own labelled Edit LaTeX button, so the shared preview's icon for the same action is hidden. */
 .inkcommons-formula-modal .inkcommons-formula-actions button[aria-label='Edit equation'] { display: none; }
@@ -111,7 +131,7 @@
 .inkcommons-formula-edit-status:empty { display: none; }
 .inkcommons-formula-editor { display: flex; flex-direction: column; gap: 0.4em; margin-top: 0.5em; }
 .inkcommons-formula-editor .inkcommons-formula-field { width: 100%; min-height: 4.5em; font-family: var(--font-monospace); resize: vertical; }
-.inkcommons-formula-editor .inkcommons-formula-hint { margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); }
+.inkcommons-formula-editor .inkcommons-formula-editor-hint { margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); }
 .inkcommons-formula-editor-preview { min-height: 2.5em; padding: 0.4em; overflow-x: auto; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); }
 .inkcommons-formula-editor-preview .inkcommons-formula-latex { white-space: pre-wrap; user-select: text; }
 .inkcommons-formula-problem { margin: 0; color: var(--text-error); }
@@ -119,5 +139,6 @@
 .is-mobile .inkcommons-formula-edit button, .is-mobile .inkcommons-formula-editor button { min-height: 44px; }
 @media (pointer: coarse) {
   .inkcommons-formula button, .inkcommons-formula select { min-width: 44px; min-height: 44px; }
+  .inkcommons-formula-select button { min-height: 44px; }
   .inkcommons-formula-edit button, .inkcommons-formula-editor button { min-height: 44px; }
 }

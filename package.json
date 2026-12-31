@@ -27,7 +27,7 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
-    "@inkcommons/core": "github:InkCommons/inkcommons-core#ffc553e37dca7e47c7fb31d58cbf370b8ba66acc",
-    "@inkcommons/plugin": "github:InkCommons/inkcommons-plugin#9c943e08326ee01351542c8b641cd0c1fa59e746"
+    "@inkcommons/core": "github:InkCommons/inkcommons-core#7702c68d9c749c54f995eb76479305ef87eacc7f",
+    "@inkcommons/plugin": "github:InkCommons/inkcommons-plugin#cf56eb1e962bbcfee4f9535f4115d3f22124ae86"
   }
 }

@@ -28,7 +28,7 @@ vi.mock('obsidian', () => {
 });
 
 const { FormulaReading } = await import('../src/formula/reading');
-const { FormulaDownloadModal, FormulaModal } = await import('../src/formula/modal');
+const { FormulaDownloadModal, FormulaModal, FormulaSelectModal } = await import('../src/formula/modal');
 const { mathJaxRenderer } = await import('../src/formula/render');
 const { blockAnchor, formulaInsertion, insertFormula, latexProblem, linkAnchor } = await import('../src/formula/insert');
 const { ObsidianFormulaNotes } = await import('../src/formula/notes');
@@ -167,6 +167,7 @@ function setup(options: { strokes?: number; confirm?: boolean; files?: Map<strin
     io, folder: '.obsidian/plugins/inkcommons', vaultId: () => vault.id, noteExists: path => path === 'notes/note.md',
     renderFormula: mathJaxRenderer(mathJax), notes,
     confirmDownload: confirm, progress: () => {}, notice: text => notices.push(text),
+    selectStrokes: select => new Promise(resolve => new FormulaSelectModal({} as never, select, resolve).open()),
     show: (session, view) => { sessions.push(session); const shown = new FormulaModal({} as never, session, reading.model, view); shown.open(); return shown; },
     model, runtime,
   });
@@ -282,6 +283,35 @@ describe.each([
     expect(within().querySelectorAll('polyline.inkcommons-formula-stroke')).toHaveLength(3);
   });
 
+  it('marks the symbol of a hovered or focused stroke; the MathJax rendering is not linked', async () => {
+    const f = setup();
+    await f.reading.read(f.occurrence());
+    await modal().ready;
+    const ink = within().querySelector<SVGSVGElement>('.inkcommons-formula-ink')!;
+    if (mobile) {
+      // A tap on a stroke focuses its symbol.
+      within().querySelector('polyline.inkcommons-formula-target[data-symbol="1"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(traces('highlight')).toEqual([1]);
+      expect(buttons('symbols')[1].getAttribute('aria-pressed')).toBe('true');
+    } else {
+      within().querySelector('polyline.inkcommons-formula-target[data-symbol="1"]')!.dispatchEvent(new MouseEvent('pointerover', { bubbles: true }));
+      expect(traces('hover')).toEqual([1]);
+      expect(buttons('symbols').map(b => b.classList.contains('is-linked'))).toEqual([false, true, false]);
+      ink.dispatchEvent(new MouseEvent('pointerleave'));
+      expect(traces('hover')).toEqual([]);
+      // From the keyboard: the arrow keys move between strokes and Enter focuses the symbol.
+      ink.focus();
+      ink.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      ink.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      expect(within().querySelector('.inkcommons-formula .inkcommons-formula-hint')!.textContent).toBe('Stroke 2 of 3: a');
+      expect(traces('cursor')).toEqual([1]);
+      ink.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      expect(traces('highlight')).toEqual([1]);
+    }
+    // MathJax keeps no symbol attributes: nothing in the rendering is marked.
+    expect(within().querySelectorAll('.inkcommons-formula-rendering [data-symbol]')).toHaveLength(0);
+  });
+
   it('offers alternatives for one symbol, refreshes after a correction and undoes it', async () => {
     const f = setup();
     await f.reading.read(f.occurrence());
@@ -335,6 +365,155 @@ describe.each([
     expect(later.notices.at(-1)).toBe('This formula uses a symbol set that the reader or InkCommons does not support. The drawing was left unchanged.');
     expect(Modal.open).toHaveLength(0);
     expect(later.mathJax.renderMath).not.toHaveBeenCalled();
+  });
+});
+
+/** The open stroke selection, its strokes and its buttons. */
+const selection = () => Modal.open.at(-1)?.contentEl.querySelector<HTMLElement>('.inkcommons-formula-select') ?? null;
+const selectionButton = (text: string) => [...selection()!.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === text)!;
+const selected = () => [...selection()!.querySelectorAll('polyline.inkcommons-formula-stroke.is-selected')].map(p => Number(p.getAttribute('data-trace')));
+/** Synthetic ink with the second stroke moved by one unit. */
+const moved = (strokes: number, trace: number) => {
+  const xml = inkml(strokes), start = segment(101.125 + 20 * trace, 7.375 + 10 * (trace % 2), 100 * trace);
+  return xml.replace(start, segment(102.125 + 20 * trace, 7.375 + 10 * (trace % 2), 100 * trace));
+};
+
+describe.each([
+  { name: 'desktop', mobile: false },
+  { name: 'mobile', mobile: true },
+])('stroke selection on $name', ({ mobile }) => {
+  const touch = (target: Element, types: string[]) => { for (const type of types) target.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, button: 0 }), { pointerType: mobile ? 'touch' : 'mouse' })); };
+  /** Taps each stroke on mobile; moves to it with the arrow keys and selects it with Space on desktop. */
+  const choose = (strokes: number[]) => {
+    const ink = selection()!.querySelector<SVGSVGElement>('.inkcommons-formula-ink')!;
+    if (mobile) for (const trace of strokes) touch(selection()!.querySelector(`polyline.inkcommons-formula-target[data-trace="${trace}"]`)!, ['pointerdown', 'pointerup']);
+    else {
+      ink.focus();
+      ink.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+      for (let trace = 0; trace <= Math.max(...strokes); trace++) {
+        if (trace) ink.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+        if (strokes.includes(trace)) ink.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+      }
+    }
+    expect(selected()).toEqual(strokes);
+  };
+  /** Read formula in the selection: a tap on mobile, Enter on the drawing on desktop. */
+  const confirm = () => {
+    if (mobile) { const read = selectionButton('Read formula'); touch(read, ['pointerdown', 'pointerup']); read.click(); }
+    else selection()!.querySelector('.inkcommons-formula-ink')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  };
+  const cancel = () => {
+    if (mobile) { const button = selectionButton('Cancel'); touch(button, ['pointerdown', 'pointerup']); button.click(); }
+    else selection()!.querySelector('.inkcommons-formula-ink')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  };
+  beforeEach(() => { if (mobile) document.body.classList.add('is-mobile'); });
+
+  it('reads only the chosen strokes, and asks before downloading only once they are chosen', async () => {
+    const f = setup({ strokes: 4 });
+    const pending = f.reading.select(f.occurrence());
+    await vi.waitFor(() => expect(selection()).not.toBeNull());
+    expect(modal()).toBeInstanceOf(FormulaSelectModal);
+    expect(selection()!.querySelectorAll('polyline.inkcommons-formula-stroke')).toHaveLength(4);
+    expect(f.confirm).not.toHaveBeenCalled();
+    // One reading at a time, the selection included.
+    expect(await f.reading.read(f.occurrence())).toEqual({ status: 'busy' });
+    choose([0, 1, 2]);
+    expect(selection()!.querySelector('.inkcommons-formula-status')!.textContent).toBe('3 strokes selected.');
+    confirm();
+    const result = await pending;
+    expect(result.status).toBe('ready');
+    expect(f.confirm).toHaveBeenCalledOnce();
+    expect(f.recognize).toHaveBeenCalledOnce();
+    expect(f.recognize.mock.calls[0][0]).toHaveLength(3);
+    expect(f.sessions[0].strokes).toEqual([0, 1, 2]);
+    // The selection closed and the reading opened with the chosen strokes only.
+    expect(Modal.open).toHaveLength(1);
+    await modal().ready;
+    expect(traces('stroke')).toEqual([0, 1, 2]);
+    expect(within().querySelector('.inkcommons-formula-rendering')!.textContent).toBe('rendered \\frac { a } { b }');
+    expect(f.contents.get('ink/formula.inkml')).toBe(inkml(4));
+    expect(f.notices).toEqual(['A formula is already being read.']);
+  });
+
+  it('reads nothing and downloads nothing when the writer cancels', async () => {
+    const f = setup({ strokes: 4 });
+    const pending = f.reading.select(f.occurrence());
+    await vi.waitFor(() => expect(selection()).not.toBeNull());
+    choose([0, 1]);
+    cancel();
+    expect(await pending).toEqual({ status: 'cancelled' });
+    expect(f.notices).toEqual(['Stroke selection cancelled. Nothing was read.']);
+    // Closing the window cancels as well.
+    const closed = f.reading.select(f.occurrence());
+    await vi.waitFor(() => expect(selection()).not.toBeNull());
+    modal().close();
+    expect(await closed).toEqual({ status: 'cancelled' });
+    expect(f.notices).toHaveLength(2);
+    expect(f.confirm).not.toHaveBeenCalled();
+    expect(f.download).not.toHaveBeenCalled();
+    expect(f.recognize).not.toHaveBeenCalled();
+    expect(Modal.open).toHaveLength(0);
+    expect(f.contents.get('ink/formula.inkml')).toBe(inkml(4));
+  });
+
+  it('refuses the chosen strokes once they changed, and offers them again', async () => {
+    const f = setup({ strokes: 4 });
+    const occurrence = f.occurrence();
+    const pending = f.reading.select(occurrence);
+    await vi.waitFor(() => expect(selection()).not.toBeNull());
+    choose([0, 1, 2]);
+    // An ink edit, for instance from another window or a sync, moves a chosen stroke.
+    f.contents.set('ink/formula.inkml', moved(4, 1));
+    confirm();
+    expect(await pending).toEqual({ status: 'stale', reason: 'selection' });
+    expect(f.notices).toEqual(['The selected strokes changed after you chose them. Nothing was read. Select the strokes again.']);
+    expect(f.recognize).not.toHaveBeenCalled();
+    expect(Modal.open).toHaveLength(0);
+    // Choosing again starts from the previous strokes and reads the drawing as it is now.
+    const again = f.reading.select(occurrence);
+    await vi.waitFor(() => expect(selection()).not.toBeNull());
+    expect(selected()).toEqual([0, 1, 2]);
+    confirm();
+    expect((await again).status).toBe('ready');
+    expect(f.sessions[0].strokes).toEqual([0, 1, 2]);
+  });
+
+  it('reads the chosen strokes when only another stroke changed', async () => {
+    const f = setup({ strokes: 4 });
+    const pending = f.reading.select(f.occurrence());
+    await vi.waitFor(() => expect(selection()).not.toBeNull());
+    choose([0, 1, 2]);
+    f.contents.set('ink/formula.inkml', moved(4, 3));
+    confirm();
+    expect((await pending).status).toBe('ready');
+    expect(f.sessions[0].strokes).toEqual([0, 1, 2]);
+  });
+
+  it('leaves whole-drawing reading unchanged', async () => {
+    const f = setup({ strokes: 4 });
+    const occurrence = f.occurrence();
+    const chosen = f.reading.select(occurrence);
+    await vi.waitFor(() => expect(selection()).not.toBeNull());
+    choose([0, 1, 2]);
+    confirm();
+    expect((await chosen).status).toBe('ready');
+    modal().close();
+    expect((await f.reading.read(occurrence)).status).toBe('ready');
+    expect(f.sessions[1].strokes).toEqual([0, 1, 2, 3]);
+    expect(f.recognize.mock.calls[1][0]).toHaveLength(4);
+    await modal().ready;
+    expect(traces('unassigned')).toEqual([3]);
+  });
+
+  it('closes the selection when the plugin unloads', async () => {
+    const f = setup({ strokes: 4 });
+    const pending = f.reading.select(f.occurrence());
+    await vi.waitFor(() => expect(selection()).not.toBeNull());
+    f.reading.dispose();
+    expect((await pending).status).toBe('cancelled');
+    expect(Modal.open).toHaveLength(0);
+    expect(f.recognize).not.toHaveBeenCalled();
+    expect(f.notices).toEqual([]);
   });
 });
 
@@ -447,7 +626,7 @@ describe.each([
     expect(latex.value).toBe('\\frac { a } { 6 }');
     expect(latex.ownerDocument.activeElement).toBe(latex);
     await vi.waitFor(() => expect(within().querySelector('.inkcommons-formula-editor-preview mjx-container')!.textContent).toBe('rendered \\frac { a } { 6 }'));
-    expect(within().querySelector('.inkcommons-formula-hint')!.textContent).toContain('$$…$$');
+    expect(within().querySelector('.inkcommons-formula-editor-hint')!.textContent).toContain('$$…$$');
     accept();
     await vi.waitFor(() => expect(f.notices).toContain('Equation inserted in the note.'));
     expect(f.notes.state.text).toBe('Intro\n![[formula.inkml]]\nMiddle\n![[formula.inkml]]\n\n$$\n\\frac { a } { 6 }\n$$\n\nEnd');
