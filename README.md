@@ -101,9 +101,16 @@ Turn on **Formula reading (experimental)** in **Settings → InkCommons → Hand
 
 - the strokes stay visible above the reading, rendered with Obsidian's MathJax in the window that shows the sketch, popout windows included. When MathJax cannot render it, the LaTeX is shown as text;
 - each symbol is a button: choose one to highlight its strokes and see the reader's alternatives for it, then pick an alternative to correct the symbol. The rendering follows; **Undo correction** steps back. Strokes that belong to no symbol are dashed. When the reader found several readings, choose another one from the list;
+- the ink leads to its symbols too: hover a stroke, or move between strokes with the arrow keys once the drawing has the focus, to mark the strokes and the button of its symbol; click or tap the stroke, or press Enter, to choose that symbol. Obsidian's MathJax keeps no link between the rendered formula and the ink, so the rendering itself is not marked;
 - the buttons and the list work with the keyboard and with touch; touch screens get larger buttons.
 
 The reading stays in memory: nothing is written to the sketch, nothing is written to the note unless you insert it, and closing the window drops it. Reopening reads the sketch again. The model reads the 118 symbols of the `inkcommons-math/1` vocabulary only; a reading in another vocabulary is reported as unsupported. This is a research preview: check the reading.
+
+### Read selected strokes
+
+When a sketch holds more than one formula, or text around it, choose **Select formula strokes…** next to **Read formula**. The drawing opens on its own: draw a loop around the strokes of the formula (a stroke is taken when at least half of it is inside), click or tap strokes to add or remove them, or give the drawing the focus and use the arrow keys, Space to select a stroke and Ctrl+A (⌘+A on macOS) to select all. Hold Shift while drawing a loop to add to the selection. A formula stored in the drawing by another InkCommons app is dashed and can only be selected whole. **Read formula**, or Enter, reads only the selected strokes, as **Read formula** in the menu reads the whole sketch: the first time, InkCommons asks before downloading the reader. **Cancel**, Escape or closing the window reads and downloads nothing.
+
+If the selected strokes change before the reading starts, for instance from another window or a sync, nothing is read and a notice asks you to select them again. The next selection of the same sketch starts from the strokes you chose last. **Read formula** in the menu still reads every stroke of the sketch.
 
 ### Edit and insert the equation
 

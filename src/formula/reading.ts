@@ -1,5 +1,5 @@
 import { createInkCommonsPlugin, MATH_PREVIEW_M8_17B } from '@inkcommons/plugin';
-import type { FormulaArtifact, FormulaEditResult, FormulaHost, FormulaInsertion, FormulaModel, FormulaReadResult, FormulaRuntime, FormulaSession, InkCommonsPlugin, InkContext, InkHost } from '@inkcommons/plugin';
+import type { FormulaArtifact, FormulaEditResult, FormulaHost, FormulaInsertion, FormulaModel, FormulaReadResult, FormulaRuntime, FormulaSession, FormulaStrokeSelection, InkCommonsPlugin, InkContext, InkHost } from '@inkcommons/plugin';
 import type { ModelIo } from '../recognition/model';
 import { downloadFormulaFiles, formulaFolder, missingFormulaFiles, storedFormulaFile } from './files';
 import { FormulaConflict, formulaInsertion, type FormulaAnchor } from './insert';
@@ -58,6 +58,11 @@ export interface FormulaReadingOptions {
   /** Shows a lasting status, or hides it with null. */
   progress: (text: string | null) => void;
   notice: (text: string) => void;
+  /**
+   * Shows the stroke selection: `select` mounts it in a container until the writer confirms or
+   * cancels, or the signal aborts. Without it, only whole drawings are read.
+   */
+  selectStrokes?: (select: (container: HTMLElement, signal: AbortSignal) => Promise<FormulaStrokeSelection>) => Promise<FormulaStrokeSelection>;
   /** Shows the preview of a reading. The session is closed by the view or when reading is disposed. */
   show(session: FormulaSession, view: FormulaViewOptions): FormulaView | void;
   /** The pinned reader; MATH_PREVIEW_M8_17B unless a test supplies synthetic files. */
@@ -92,6 +97,8 @@ export class FormulaReading {
   private readonly occurrences = new WeakSet<object>();
   /** Each reading has its own context object, as given to the shared plugin. */
   private readonly bindings = new WeakMap<InkContext, Binding>();
+  /** The strokes last chosen for each occurrence, selected again when the writer reopens the selection. */
+  private readonly selections = new WeakMap<FormulaOccurrence, readonly number[]>();
   private readonly lifetime = new AbortController();
   private busy = false;
 
@@ -203,16 +210,45 @@ export class FormulaReading {
     } catch (error) { return { status: 'unknown', path: anchor.notePath, message: text(error) }; }
   }
 
+  private formulaPlugin(): InkCommonsPlugin {
+    return this.plugin ??= createInkCommonsPlugin(this.host(), this.options.runtime ? { formulaRuntime: this.options.runtime } : {});
+  }
+
   /**
    * Reads the drawing as one formula and shows the preview. The first use asks before downloading
    * the reader files; nothing is downloaded or read when the writer declines.
    */
-  async read(occurrence: FormulaOccurrence): Promise<FormulaReadOutcome> {
+  read(occurrence: FormulaOccurrence): Promise<FormulaReadOutcome> {
+    return this.run(occurrence, false);
+  }
+
+  /**
+   * Lets the writer choose the strokes of a formula in the drawing, then reads only those strokes,
+   * as `read` does. Nothing is downloaded or read when the writer cancels the selection, and the
+   * reading is refused as `stale` when the chosen strokes changed before it started.
+   */
+  select(occurrence: FormulaOccurrence): Promise<FormulaReadOutcome> {
+    return this.run(occurrence, true);
+  }
+
+  private async run(occurrence: FormulaOccurrence, choose: boolean): Promise<FormulaReadOutcome> {
     if (this.busy) { this.options.notice('A formula is already being read.'); return { status: 'busy' }; }
     if (this.lifetime.signal.aborted) return { status: 'cancelled' };
     this.busy = true;
     const { io, progress, notice } = this.options;
     try {
+      let selection: { strokes: readonly number[]; revision: string } | null = null;
+      if (choose) {
+        const chosen = await this.chooseStrokes(occurrence);
+        if (chosen.status !== 'selected') {
+          // Unloading the plugin cancels the selection silently.
+          const message = chosen.status !== 'cancelled' ? formulaMessage(chosen, true) : this.lifetime.signal.aborted ? null : 'Stroke selection cancelled. Nothing was read.';
+          if (message) notice(message);
+          return chosen;
+        }
+        this.selections.set(occurrence, chosen.strokes);
+        selection = { strokes: chosen.strokes, revision: chosen.revision };
+      }
       const missing = await missingFormulaFiles(io, this.folder, this.model);
       if (missing.length) {
         if (!await this.options.confirmDownload(missing, this.model)) return { status: 'declined' };
@@ -220,9 +256,10 @@ export class FormulaReading {
         await downloadFormulaFiles(io, this.folder, missing, this.lifetime.signal);
       }
       progress('Reading the formula…');
-      this.plugin ??= createInkCommonsPlugin(this.host(), this.options.runtime ? { formulaRuntime: this.options.runtime } : {});
+      const plugin = this.formulaPlugin();
+      // A new context: the note may have changed while the writer chose the strokes.
       const context = await this.context(occurrence);
-      const result = await this.plugin.readFormula(context, occurrence, { signal: this.lifetime.signal });
+      const result = await plugin.readFormula(context, occurrence, { signal: this.lifetime.signal, ...(selection ?? {}) });
       progress(null);
       if (result.status === 'ready') {
         const binding = this.bindings.get(context)!;
@@ -232,12 +269,31 @@ export class FormulaReading {
           report: edit => this.report(edit),
         });
         binding.view = view ?? null;
-      } else { const message = formulaMessage(result); if (message) notice(message); }
+      } else { const message = formulaMessage(result, selection !== null); if (message) notice(message); }
       return result;
     } catch (error) {
       notice(`InkCommons: formula reading failed. ${text(error)}`);
       return { status: 'failed', message: text(error) };
     } finally { progress(null); this.busy = false; }
+  }
+
+  /** Shows the stroke selection; it ends when the writer confirms or cancels, or reading is disposed. */
+  private async chooseStrokes(occurrence: FormulaOccurrence): Promise<FormulaStrokeSelection> {
+    const { selectStrokes } = this.options;
+    if (!selectStrokes) return { status: 'unsupported', reason: 'capability' };
+    const plugin = this.formulaPlugin();
+    const context = await this.context(occurrence);
+    const previous = this.selections.get(occurrence);
+    return selectStrokes(async (container, signal) => {
+      const done = new AbortController();
+      const abort = () => done.abort();
+      signal.addEventListener('abort', abort, { once: true });
+      this.lifetime.signal.addEventListener('abort', abort, { once: true });
+      if (signal.aborted || this.lifetime.signal.aborted) abort();
+      try { return await plugin.selectFormulaStrokes(container, context, occurrence, { signal: done.signal, ...(previous ? { strokes: previous } : {}) }); }
+      catch (error) { return { status: 'failed', message: text(error) }; }
+      finally { signal.removeEventListener('abort', abort); this.lifetime.signal.removeEventListener('abort', abort); }
+    });
   }
 
   /** Cancels a reading in progress and closes every open reading and editor. */
@@ -247,10 +303,14 @@ export class FormulaReading {
   }
 }
 
-/** What to tell the writer when no reading is shown. Vocabulary limits are reported apart from rendering. */
-export function formulaMessage(result: Exclude<FormulaReadResult, { status: 'ready' }>): string | null {
+/**
+ * What to tell the writer when no reading is shown. Vocabulary limits are reported apart from
+ * rendering. `selected`: the writer chose the strokes.
+ */
+export function formulaMessage(result: Exclude<FormulaReadResult, { status: 'ready' }>, selected = false): string | null {
   switch (result.status) {
     case 'cancelled': return null;
+    case 'stale': return 'The selected strokes changed after you chose them. Nothing was read. Select the strokes again.';
     case 'conflict': return result.message ? `${result.message} Try again.` : 'The drawing or the note changed while it was read. Try again.';
     case 'failed': return `InkCommons: formula reading failed. ${result.message ?? ''}`.trim();
     case 'unavailable': {
@@ -265,8 +325,8 @@ export function formulaMessage(result: Exclude<FormulaReadResult, { status: 'rea
         case 'format': return 'Only InkML sketches can be read as a formula.';
         case 'vocabulary': return 'This formula uses a symbol set that the reader or InkCommons does not support. The drawing was left unchanged.';
         case 'annotation': return 'This drawing holds a formula reading that InkCommons cannot read. The drawing was left unchanged.';
-        case 'strokes': return 'The strokes of this drawing cannot be read as one formula.';
-        case 'layout': return 'No formula was recognised in this drawing.';
+        case 'strokes': return selected ? 'The selected strokes cannot be read as one formula.' : 'The strokes of this drawing cannot be read as one formula.';
+        case 'layout': return selected ? 'No formula was recognised in the selected strokes.' : 'No formula was recognised in this drawing.';
       }
   }
   return null;

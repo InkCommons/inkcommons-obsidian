@@ -1,5 +1,5 @@
 import { Modal, type App } from 'obsidian';
-import type { FormulaArtifact, FormulaModel, FormulaPreviewHandle, FormulaSession } from '@inkcommons/plugin';
+import type { FormulaArtifact, FormulaModel, FormulaPreviewHandle, FormulaSession, FormulaStrokeSelection } from '@inkcommons/plugin';
 import { LatexEditor, type LatexAnswer } from './latex-editor';
 import type { FormulaView, FormulaViewOptions } from './reading';
 import { formatBytes } from '../recognition/model';
@@ -24,6 +24,45 @@ export class FormulaDownloadModal extends Modal {
     buttons.createEl('button', { text: 'Download', cls: 'mod-cta' }).onclick = () => { this.confirmed = true; this.close(); };
   }
   onClose(): void { this.contentEl.empty(); this.complete(this.confirmed); }
+}
+
+type StrokeSelector = (container: HTMLElement, signal: AbortSignal) => Promise<FormulaStrokeSelection>;
+
+/**
+ * The strokes of a formula, chosen in the shared plugin's selection view: a loop drawn around them,
+ * a tap or click on a stroke, or the keyboard. **Read formula** in the view confirms; its
+ * **Cancel**, Escape, the close button and closing the window cancel. The window closes when the
+ * selection ends, and the result is reported once.
+ */
+export class FormulaSelectModal extends Modal {
+  private readonly lifetime = new AbortController();
+  private result: FormulaStrokeSelection = { status: 'cancelled' };
+  private settled = false;
+  private closed = false;
+  constructor(app: App, private select: StrokeSelector, private complete: (result: FormulaStrokeSelection) => void) { super(app); }
+  onOpen(): void {
+    this.modalEl.addClass('inkcommons-formula-select-modal');
+    this.titleEl.setText('Select formula strokes');
+    const host = this.contentEl.createDiv('inkcommons-formula-select-host');
+    this.contentEl.ownerDocument.defaultView?.addEventListener('pagehide', () => this.close(), { signal: this.lifetime.signal });
+    void this.select(host, this.lifetime.signal).then(
+      result => { this.result = result; },
+      (error: unknown) => { this.result = { status: 'failed', message: error instanceof Error ? error.message : String(error) }; },
+    ).finally(() => { this.settled = true; if (!this.closed) this.close(); this.finish(); });
+  }
+  onClose(): void {
+    // Closing first cancels the view; the result follows when it has settled.
+    this.closed = true;
+    this.lifetime.abort();
+    this.contentEl.empty();
+    this.finish();
+  }
+  private finish(): void {
+    if (!this.settled) return;
+    const complete = this.complete;
+    this.complete = () => {};
+    complete(this.result);
+  }
 }
 
 /**
